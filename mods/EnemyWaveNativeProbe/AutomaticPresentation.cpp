@@ -505,7 +505,7 @@ bool configure(HMODULE runtime, HMODULE game, uint32_t gameThread) noexcept {
     bindings::Image image;
     // The loader discovered these sites earlier; recheck complete spans before installing on the game thread.
     if (!bindings::openImage(game, discovery.imageSize, image)
-        || !bindings::validateResolved(image, bindings::profile::Data, found)) { counters.fault = 4; return false; }
+        || !bindings::revalidate(image, found)) { counters.fault = 4; return false; }
     using Site = bindings::profile::Site;
     using Call = bindings::profile::Call;
     const auto entry = [&found, base](Site bindingSite) {

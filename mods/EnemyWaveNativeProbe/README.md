@@ -1,7 +1,7 @@
 <!-- Native observation module architecture, safety invariants, and validation boundaries. -->
-# Native component — 1.1.1 structural discovery
+# Native component — 1.2.0 structural discovery
 
-Version 1.1.1 uses the reviewed shared structural profile. The current audited release baseline is Steam build 26107973; compatible code relocation is discovered at startup without fixed game RVAs. Complete instruction spans, unique candidates, actual calls, queue ABI windows and thread imports remain mandatory. NativeAbi stays `0x10000`, preserving existing classes, settings and save format. The user has confirmed in-game testing of the underlying implementation.
+Version 1.2.0 targets Steam Season 07 build 27111607. Startup discovery validates complete instruction spans, unique candidates, actual calls, queue ABI windows and thread imports. NativeAbi stays `0x10000`, preserving existing classes, settings and save format.
 
 See [Game compatibility](../../docs/GAME-COMPATIBILITY.md) for the binding design, diagnostics, profile refresh and build workflow. Run `node scripts/Test-GameCompatibility.cjs "<game.exe>" "agent/codex/<run>/compatibility.json"` before packaging. Inspection uses the production C++ resolver and does not execute game code.
 

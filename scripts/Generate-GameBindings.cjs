@@ -7,11 +7,8 @@ const root = path.resolve(__dirname, '..'); // Repository containing the reviewe
 const profilePath = path.join(root, 'mods/EnemyWaveNativeProbe/GameBindingProfile.json'); // Single maintained binding source.
 const headerPath = path.join(root, 'mods/EnemyWaveNativeProbe/GameBindingProfile.generated.h'); // Deterministic compiler input.
 
-// Validate indices and operand masks before turning reviewed data into C++ constants.
-function loadProfile(file = profilePath) {
-    const raw = fs.readFileSync(file, 'utf8');
-    const profile = JSON.parse(raw);
-    assert.equal(profile.schema, 1);
+// Validate each entire layout before turning its reviewed data into C++ constants.
+function validateLayout(profile) {
     assert(profile.patterns.length > 0 && profile.patterns.length <= 16);
     assert(profile.edges.length <= 16);
     const names = new Map();
@@ -46,13 +43,28 @@ function loadProfile(file = profilePath) {
     }
     assert(names.has(profile.threadPattern));
     assert.equal(profile.patterns[names.get(profile.threadPattern)].size, 22);
+    return names;
+}
+
+// Keep alternate layouts in the same source and require the stable consumer indices in all layouts.
+function loadProfile(file = profilePath) {
+    const profile = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(profile.schema, 1);
+    const names = validateLayout(profile);
+    const layouts = [profile, ...(profile.fallbacks ?? [])];
+    for (const layout of layouts.slice(1)) {
+        assert.deepEqual([...validateLayout(layout)], [...names], 'Alternate site order must match the primary layout');
+        assert.deepEqual(layout.edges.map(edge => edge.name), profile.edges.map(edge => edge.name), 'Alternate call order must match the primary layout');
+        assert.deepEqual(layout.windows.map(window => window.name), profile.windows.map(window => window.name), 'Alternate ABI windows must match the primary layout');
+        assert.equal(layout.threadPattern, profile.threadPattern);
+    }
     for (const build of profile.knownBuilds) assert(/^\d+$/.test(build.steamBuild) && /^[A-F0-9]{64}$/.test(build.sha256));
-    return {profile, names, sha256: crypto.createHash('sha256').update(JSON.stringify(profile)).digest('hex').toUpperCase()};
+    return {profile, layouts, names, sha256: crypto.createHash('sha256').update(JSON.stringify(profile)).digest('hex').toUpperCase()};
 }
 
 // Emit only deterministic data; runtime discovery and offline inspection consume this exact same table.
 function render(loaded = loadProfile()) {
-    const {profile, names, sha256} = loaded;
+    const {profile, layouts, names, sha256} = loaded;
     const title = name => name[0].toUpperCase() + name.slice(1);
     const lines = ['// Generated from GameBindingProfile.json by scripts/Generate-GameBindings.cjs; edit the JSON, then regenerate.',
         '#pragma once', '#include "GameBindingResolver.h"', 'namespace ewi::bindings::profile {',
@@ -61,6 +73,20 @@ function render(loaded = loadProfile()) {
         'enum class Call : uint8_t { ' + profile.edges.map(item => title(item.name)).join(', ') + ' };',
         '// Digest identifies the reviewed source data in diagnostics and build evidence.',
         'inline constexpr const char* Sha256 = "' + sha256 + '";'];
+    for (const [index, layout] of layouts.entries()) {
+        if (index) lines.push('namespace Alternate' + index + ' {');
+        renderLayout(lines, layout, names, title);
+        if (index) lines.push('}');
+    }
+    lines.push('// Try entire layouts independently, in order of current to historical.',
+        'inline constexpr std::array<const Profile*, ' + layouts.length + '> Layouts{{&Data' +
+            layouts.slice(1).map((_, index) => ', &Alternate' + (index + 1) + '::Data').join('') + '}};',
+        '} // namespace ewi::bindings::profile', '');
+    return lines.join('\n');
+}
+
+// Emit a self-contained shape, call graph and ABI layout for one reviewed game family.
+function renderLayout(lines, profile, names, title) {
     for (const pattern of profile.patterns) lines.push('// Audited address operands for ' + pattern.name + '; all other bytes remain significant.',
         'inline constexpr std::array<MaskRange, ' + pattern.masks.length + '> Masks' + title(pattern.name) + '{{' +
         pattern.masks.map(([at, size]) => '{' + at + ',' + size + '}').join(',') + '}};');
@@ -73,10 +99,8 @@ function render(loaded = loadProfile()) {
     lines.push('}};', '// Independently audited queue operands remain mandatory ABI checks.',
         'inline constexpr std::array<Window, ' + profile.windows.length + '> Windows{{');
     for (const window of profile.windows) lines.push('    {"' + window.name + '", ' + names.get(window.owner) + ', ' + window.offset + ', "' + window.bytes + '"},');
-    lines.push('}};', '// One profile is shared by production and the standalone native inspector.',
-        'inline constexpr Profile Data{Patterns.data(), Patterns.size(), Edges.data(), Edges.size(), Windows.data(), Windows.size(), ' + names.get(profile.threadPattern) + '};',
-        '} // namespace ewi::bindings::profile', '');
-    return lines.join('\n');
+    lines.push('}};', '// Production and the standalone inspector consume these same tables.',
+        'inline constexpr Profile Data{Patterns.data(), Patterns.size(), Edges.data(), Edges.size(), Windows.data(), Windows.size(), ' + names.get(profile.threadPattern) + '};');
 }
 
 // Refresh a reviewable candidate after an operator has established the new span boundaries and call/window offsets.
@@ -120,6 +144,7 @@ function refreshProfile(game, reviewedFile, decoderPath, output) {
     }
     candidate._comment = 'Candidate from reviewed span locations. Audit instruction/ABI changes and call/window offsets before adopting; no build is approved here.';
     candidate.knownBuilds = [];
+    delete candidate.fallbacks;
     fs.writeFileSync(output, JSON.stringify(candidate, null, 2) + '\n');
     loadProfile(output);
     return candidate;

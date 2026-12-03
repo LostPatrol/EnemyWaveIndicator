@@ -29,6 +29,7 @@ struct Image {
 struct Resolution {
     bool ok = false; const char* error = nullptr; const char* failedName = nullptr;
     uint32_t failedPattern = UINT32_MAX, candidates = 0;
+    size_t layoutIndex = SIZE_MAX; // Set only when one whole reviewed layout passes.
     std::array<uint32_t, MaxPatterns> rvas{}, returns{}, candidateCounts{}; uint32_t threadIdRva = 0;
     std::array<std::array<unsigned char, 24>, MaxPatterns> entryBytes{}; // Discovery-time bytes must never follow later patches.
 };
@@ -275,5 +276,27 @@ inline bool validateResolved(const Image& image, const Profile& profile, Resolut
         || static_cast<uint64_t>(thread) + 16 != flag || !sectionSpan(image, thread, 17, Readable, Executable)
         || !sectionSpan(image, slot, 8, Readable) || !threadImport(image, slot)) return fail("Thread globals/import mismatch", p.name);
     result.threadIdRva = thread; result.ok = true; return true;
+}
+
+// Resolve an entire layout at a time and keep the most relevant diagnostic if all are rejected.
+template<size_t Count>
+inline bool resolveLayouts(const Image& image, const std::array<const Profile*, Count>& layouts, Resolution& result) noexcept {
+    result = {};
+    size_t bestMatches = 0;
+    for (size_t index = 0; index < layouts.size(); ++index) {
+        Resolution candidate;
+        if (resolve(image, *layouts[index], candidate)) {
+            candidate.layoutIndex = index;
+            result = candidate;
+            return true;
+        }
+        size_t matches = 0;
+        for (const auto count : candidate.candidateCounts) if (count == 1) ++matches;
+        if (!index || matches > bestMatches) {
+            result = candidate;
+            bestMatches = matches;
+        }
+    }
+    return false;
 }
 } // namespace ewi::bindings

@@ -13,7 +13,7 @@
 Enemy Wave Indicator marks detected enemy spawn areas with glowing spheres, customizable labels, and distance readouts. It currently supports normal waves and 46 stock scripted waves.
 
 > [!NOTE]
-> This is a Windows public beta. Version 1.1.1 targets Steam build 26107973 and has passed in-game testing.
+> This is a Windows public beta. Version 1.2.0 targets Steam Season 07 build 27111607.
 
 ## Features
 

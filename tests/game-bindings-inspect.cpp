@@ -68,6 +68,7 @@ void report(const Resolution& r, const std::string& parsingError, double elapsed
     std::cout << "{\"passed\":" << (r.ok && parsingError.empty() ? "true" : "false")
         << ",\"error\":" << json(error) << ",\"failedName\":" << json(r.failedName)
         << ",\"failedPattern\":" << r.failedPattern << ",\"candidates\":" << r.candidates
+        << ",\"layoutIndex\":" << (r.ok ? std::to_string(r.layoutIndex) : "null")
         << ",\"elapsedMs\":" << elapsedMs << ",\"rvas\":{";
     for (size_t i = 0; i < profile::Patterns.size(); ++i) {
         if (i) std::cout << ',';
@@ -95,7 +96,7 @@ int main(int argc, char** argv) {
         if (argc != 2) throw std::runtime_error("Usage: game-bindings-inspect <game-exe>");
         const auto mapped = mapFile(argv[1]); Image image;
         if (!openImage(mapped.data(), mapped.size(), image)) throw std::runtime_error("Mapped PE metadata rejected");
-        status = resolve(image, profile::Data, result) ? 0 : 1;
+        status = resolveLayouts(image, profile::Layouts, result) ? 0 : 1;
     } catch (const std::exception& error) { result.ok = false; parsingError = error.what(); }
     const double elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     report(result, parsingError, elapsed); return status;

@@ -71,8 +71,10 @@ function fixture(profile, source, real, shift) {
 
 // Require both real-profile relocation success and rejection of semantic/ambiguous changes.
 function run(game, output) {
-    const profile = loadProfile().profile, real = verify(game);
+    const real = verify(game);
     assert(real.staticChecksPassed, 'The supplied real game must match the reviewed instruction shapes');
+    const profile = loadProfile().layouts[real.layoutIndex];
+    assert(profile, 'Inspector must identify the matching complete layout');
     const source = diskImage(game), results = [];
     fs.mkdirSync(output, {recursive: true});
     for (const mode of ['relocated', 'relocatedAgain', 'wrongCall', 'wrongField', 'ambiguous']) {
@@ -97,7 +99,10 @@ function run(game, output) {
         const result = verify(file), expected = mode.startsWith('relocated');
         assert.equal(result.staticChecksPassed, expected, mode);
         assert.equal(result.releaseBaselineKnown, false, 'Fixture hash must stay explicitly unknown');
-        if (expected) for (const [name, rva] of Object.entries(item.positions)) assert.equal(result.rvas[name], rva, mode + ':' + name);
+        if (expected) {
+            assert.equal(result.layoutIndex, real.layoutIndex, mode + ':layout');
+            for (const [name, rva] of Object.entries(item.positions)) assert.equal(result.rvas[name], rva, mode + ':' + name);
+        }
         else if (mode === 'wrongCall') assert.equal(result.error, 'Call edge mismatch');
         else if (mode === 'ambiguous') assert.equal(result.error, 'Ambiguous pattern');
         results.push({mode, expected, result});

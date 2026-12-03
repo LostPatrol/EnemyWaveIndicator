@@ -6,7 +6,76 @@ namespace ewi::bindings::profile {
 enum class Site : uint8_t { Normal, Enqueue, Actor, Shrink, Pool, Location, Group, Spread, SpreadCallback, Center, Scheduler, Tick, Queue, Thread };
 enum class Call : uint8_t { Enqueue0, Enqueue1, Center, Pool, Normal, Scheduler, Tick, Actor, Shrink };
 // Digest identifies the reviewed source data in diagnostics and build evidence.
-inline constexpr const char* Sha256 = "E6FE96F2539FE29966B911F38FE5BE0320BA58FFF9E0958224DF386E8E4B8883";
+inline constexpr const char* Sha256 = "BFDA02729C2761499691D892BB77BC4593424B9C25DAD859E9F3DB6D3BF06A42";
+// Audited address operands for normal; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 1> MasksNormal{{{36,4}}};
+// Audited address operands for enqueue; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 30> MasksEnqueue{{{76,4},{96,4},{137,4},{229,4},{240,4},{271,4},{290,4},{304,4},{316,4},{329,4},{340,4},{360,4},{395,4},{449,4},{485,4},{510,4},{518,4},{536,4},{563,4},{615,4},{631,4},{677,4},{692,4},{772,4},{807,4},{841,4},{949,4},{1111,4},{1135,4},{1150,4}}};
+// Audited address operands for actor; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 31> MasksActor{{{31,4},{51,4},{62,4},{98,4},{166,4},{171,4},{186,4},{244,4},{327,4},{360,4},{413,4},{431,4},{450,4},{490,4},{522,4},{540,4},{558,4},{578,4},{601,4},{609,4},{627,4},{713,4},{720,4},{749,4},{773,4},{785,4},{790,4},{805,4},{819,4},{824,4},{863,4}}};
+// Audited address operands for shrink; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 2> MasksShrink{{{73,4},{119,4}}};
+// Audited address operands for pool; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 22> MasksPool{{{53,4},{88,4},{110,4},{145,4},{156,4},{167,4},{178,4},{266,4},{289,4},{428,4},{444,4},{496,4},{504,4},{515,4},{523,4},{534,4},{542,4},{627,4},{665,4},{696,4},{709,4},{755,4}}};
+// Audited address operands for location; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 25> MasksLocation{{{18,4},{53,4},{72,4},{113,4},{187,4},{195,4},{215,4},{245,4},{303,4},{321,4},{340,4},{385,4},{398,4},{406,4},{428,4},{449,4},{457,4},{468,4},{520,4},{538,4},{586,4},{616,4},{678,4},{719,4},{794,4}}};
+// Audited address operands for group; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 19> MasksGroup{{{39,4},{50,4},{74,4},{149,4},{160,4},{171,4},{180,4},{208,4},{216,4},{227,4},{235,4},{246,4},{254,4},{282,4},{344,4},{367,4},{442,4},{507,4},{553,4}}};
+// Audited address operands for spread; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 18> MasksSpread{{{47,4},{62,4},{86,4},{161,4},{172,4},{183,4},{192,4},{226,4},{234,4},{245,4},{253,4},{264,4},{272,4},{300,4},{365,4},{412,4},{448,4},{463,4}}};
+// Audited address operands for spreadCallback; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 21> MasksSpreadCallback{{{36,4},{47,4},{71,4},{143,4},{154,4},{165,4},{174,4},{202,4},{210,4},{221,4},{229,4},{240,4},{248,4},{276,4},{338,4},{353,4},{398,4},{428,4},{555,4},{613,4},{634,4}}};
+// Audited address operands for center; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 34> MasksCenter{{{39,4},{113,4},{167,4},{207,4},{230,4},{248,4},{293,4},{319,4},{385,4},{401,4},{571,4},{594,4},{631,4},{747,4},{790,4},{803,4},{1071,4},{1085,4},{1251,4},{1296,4},{1425,4},{1480,4},{1852,4},{1909,4},{1939,4},{1975,4},{1999,4},{2047,4},{2061,4},{2075,4},{2087,4},{2223,4},{2235,4},{2354,4}}};
+// Audited address operands for scheduler; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 28> MasksScheduler{{{76,4},{89,4},{145,4},{167,4},{205,4},{236,4},{274,4},{304,4},{312,4},{891,4},{1150,4},{1201,4},{1228,4},{1272,4},{1289,4},{1341,4},{1365,4},{1409,4},{1434,4},{1503,4},{1511,4},{1572,4},{1598,4},{1631,4},{1665,4},{1712,4},{1727,4},{1782,1}}};
+// Audited address operands for tick; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 10> MasksTick{{{176,4},{198,4},{256,4},{332,4},{343,4},{381,4},{403,4},{441,4},{456,4},{468,4}}};
+// Audited address operands for queue; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 40> MasksQueue{{{100,4},{111,4},{143,4},{164,4},{178,4},{189,4},{203,4},{215,4},{228,4},{263,4},{332,4},{438,4},{456,4},{556,4},{572,4},{610,4},{622,4},{681,4},{700,4},{717,4},{775,4},{798,4},{840,4},{852,4},{892,4},{941,4},{949,4},{960,4},{1104,4},{1124,4},{1149,4},{1166,4},{1185,4},{1200,4},{1235,4},{1291,4},{1335,4},{1366,4},{1425,4},{1446,4}}};
+// Audited address operands for thread; all other bytes remain significant.
+inline constexpr std::array<MaskRange, 3> MasksThread{{{2,4},{12,4},{18,4}}};
+// Full-span hashes and short search anchors jointly require unique instruction shapes.
+inline constexpr std::array<Pattern, 14> Patterns{{
+    {"normal", 45, 0x4f5d451e1415862bull, "4883ec4833c0488944243048894424380fb64424708844242844884c24204c8d4c2430e8????????4883c448c3", MasksNormal.data(), MasksNormal.size(), true},
+    {"enqueue", 1196, 0x0749bb16a785a686ull, "48895c24184c894c242048895424105556574154415541564157488d6c24804881ec8001000080b9e8000000004d8be94d8be0488bda488bf90f845004000048", MasksEnqueue.data(), MasksEnqueue.size(), true},
+    {"actor", 874, 0x3e3d59910b6ca469ull, "40555356574154415541564157488dac2408ffffff4881ecf8010000488b05????????4833c4488945404c8be9498bf9488d0d????????4d8bf84c8be2e8????", MasksActor.data(), MasksActor.size(), true},
+    {"shrink", 144, 0x14cbc4fa97c0d3c0ull, "40534883ec20448b410c488bd948635108458bc8442bca4963c148c1e007483d00400000730b8d0c52438d04003bc87d4d4183f9407f0485d2754385d27e1948", MasksShrink.data(), MasksShrink.size(), true},
+    {"pool", 773, 0x75a0212918aa6e62ull, "4c89442418554881ecb00000004183780800498be90f297c24700f28f97508498b09e9c602000048899c24c0000000488bd1488b0d????????41b80200000048", MasksPool.data(), MasksPool.size(), true},
+    {"location", 813, 0xda932f9d61ff407dull, "40555657415441574881ecf0000000488b05????????4833c448898424900000004c8bbc2440010000488bfa488bd1418bf0488b0d????????41b8020000004d", MasksLocation.data(), MasksLocation.size(), true},
+    {"group", 585, 0xafef8c227eff0636ull, "48896c2420565741564881eca0000000488bf20f29bc2480000000488bd141b802000000488b0d????????498be90f28fae8????????4c8bf0488bb818010000", MasksGroup.data(), MasksGroup.size(), true},
+    {"spread", 499, 0x7481a690b1ed9425ull, "488bc45541564881eca800000041837908004d8bf10f2978b8488bea0f28fa0f84be010000488bd148897010488b0d????????41b802000000488978e8e8????", MasksSpread.data(), MasksSpread.size(), true},
+    {"spreadCallback", 659, 0xb5d5b53b6b59fe40ull, "4055565741574881eca8000000488bea0f29bc2480000000488bd141b802000000488b0d????????498bf10f28fae8????????4c8bf8488bb8180100004885ff", MasksSpreadCallback.data(), MasksSpreadCallback.size(), true},
+    {"center", 2602, 0x54e9d4fd90b5ef89ull, "40555356574154415541564157488dac2458ffffff4881eca80100000f29bc2480010000488b05????????4833c448894570488bb1180100000f28fb4c8bb510", MasksCenter.data(), MasksCenter.size(), true},
+    {"scheduler", 1783, 0x8410454bcb04269cull, "488bc4554154488d68d84881ec18010000488970104533e44889781833f64c8968e84c8be94c8970e04533f6440f299878ffffff440f28d9488b81a80000004c", MasksScheduler.data(), MasksScheduler.size(), true},
+    {"tick", 500, 0x1519eee242b2bcefull, "488b83280100004885c00f84d701000080bb30010000000f84ca01000080b8e8000000000f84bd0100000fb6831001000084c0741d83bb58010000007514f30f", MasksTick.data(), MasksTick.size(), true},
+    {"queue", 1503, 0x3b6d040ae27ec0b5ull, "0f29bc24b00100000f57ff488945a80f1f840000000000488bf048c1e60749033424f30f104674f30f5cc6f30f11467484c90f85f60000000f2ff80f82ed0000", MasksQueue.data(), MasksQueue.size(), true},
+    {"thread", 22, 0xb6c989e2b7cb0fe7ull, "ff15????????498bcf448835????????8905????????", MasksThread.data(), MasksThread.size(), false},
+}};
+// Call edges preserve exact source provenance after relocation.
+inline constexpr std::array<Edge, 9> Edges{{
+    {"enqueue0", 9, 1484, 1, 0},
+    {"enqueue1", 9, 1913, 1, 0},
+    {"center", 9, 2486, 9, 0},
+    {"pool", 4, 669, 9, 2128},
+    {"normal", 0, 40, 4, 0},
+    {"scheduler", 10, 1716, 0, 0},
+    {"tick", 11, 460, 10, 0},
+    {"actor", 12, 704, 2, 0},
+    {"shrink", 12, 1450, 3, 0},
+}};
+// Independently audited queue operands remain mandatory ABI checks.
+inline constexpr std::array<Window, 6> Windows{{
+    {"worldPrivate", 1, 63, "488b81a8000000"},
+    {"queueStride", 12, 26, "48c1e607"},
+    {"descriptor", 12, 79, "488b4e28"},
+    {"transform", 12, 685, "4c8d4640"},
+    {"translation", 2, 266, "410f104710"},
+    {"managerQueue", 12, 911, "4c8da7c0010000"},
+}};
+// Production and the standalone inspector consume these same tables.
+inline constexpr Profile Data{Patterns.data(), Patterns.size(), Edges.data(), Edges.size(), Windows.data(), Windows.size(), 13};
+namespace Alternate1 {
 // Audited address operands for normal; all other bytes remain significant.
 inline constexpr std::array<MaskRange, 1> MasksNormal{{{36,4}}};
 // Audited address operands for enqueue; all other bytes remain significant.
@@ -73,6 +142,9 @@ inline constexpr std::array<Window, 6> Windows{{
     {"translation", 12, 813, "410f105550"},
     {"managerQueue", 12, 1947, "4c8db7c0010000"},
 }};
-// One profile is shared by production and the standalone native inspector.
+// Production and the standalone inspector consume these same tables.
 inline constexpr Profile Data{Patterns.data(), Patterns.size(), Edges.data(), Edges.size(), Windows.data(), Windows.size(), 13};
+}
+// Try entire layouts independently, in order of current to historical.
+inline constexpr std::array<const Profile*, 2> Layouts{{&Data, &Alternate1::Data}};
 } // namespace ewi::bindings::profile

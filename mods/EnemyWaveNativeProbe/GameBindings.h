@@ -40,7 +40,7 @@ inline const ProductionState& discover(HMODULE game) noexcept {
             Image image;
             if (!value.imageSize || !openImage(game, value.imageSize, image))
                 value.resolution.error = "Cannot read mapped game PE";
-            else resolve(image, profile::Data, value.resolution);
+            else resolveLayouts(image, profile::Layouts, value.resolution);
             value.elapsedMs = GetTickCount64() - started;
         });
     } catch (...) {
@@ -48,5 +48,11 @@ inline const ProductionState& discover(HMODULE game) noexcept {
         state().resolution.error = "Binding discovery failed";
     }
     return state();
+}
+
+// Recheck the same complete layout and discovery-time snapshots immediately before hook installation.
+inline bool revalidate(const Image& image, Resolution& result) noexcept {
+    return result.layoutIndex < profile::Layouts.size() &&
+        validateResolved(image, *profile::Layouts[result.layoutIndex], result);
 }
 } // namespace ewi::bindings
