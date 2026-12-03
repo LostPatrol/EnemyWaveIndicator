@@ -4,7 +4,7 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 [![Latest release](https://img.shields.io/github/v/release/LostPatrol/EnemyWaveIndicator?label=release&color=58a6ff&logo=github)](https://github.com/LostPatrol/EnemyWaveIndicator/releases/latest)
-[![GitHub downloads](https://img.shields.io/github/downloads/LostPatrol/EnemyWaveIndicator/total?label=GitHub%20downloads&color=2ea043)](https://github.com/LostPatrol/EnemyWaveIndicator/releases)
+[![GitHub stars](https://img.shields.io/github/stars/LostPatrol/EnemyWaveIndicator?style=flat&label=GitHub%20stars&color=2ea043)](https://github.com/LostPatrol/EnemyWaveIndicator/stargazers)
 [![mod.io](https://img.shields.io/badge/mod.io-subscribe-00b0b9)](https://mod.io/g/drg/m/enemy-wave-indicator)
 [![MIT license](https://img.shields.io/github/license/LostPatrol/EnemyWaveIndicator?color=97ca00)](LICENSE)
 
