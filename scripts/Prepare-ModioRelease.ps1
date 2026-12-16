@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 # Public release identity; legacy names below are runtime compatibility identifiers only.
-$version='1.2.0'
+$version='1.2.1'
 $archiveName="EnemyWaveIndicator-$version.zip"
 $bindingProfilePath = Join-Path $root 'mods\EnemyWaveNativeProbe\GameBindingProfile.json'
 $bindingProfile = Get-Content -LiteralPath $bindingProfilePath -Raw | ConvertFrom-Json
@@ -51,7 +51,7 @@ $licensePath=Join-Path $output 'LICENSES.txt'; Set-Content -LiteralPath $license
     SupportedSources=$sourceNames; PerTypeEnableAndText=$true; UnsupportedRequestedFeatures=@('independent non-wave-controller boss/direct summons','multi-second exact prediction')
     Localization=@{Languages=@('en','zh-CN');Automatic=$true;MarkerDefaults='English in every language; user editable'}
     ClientRequiresPak=$true; HostRequiresDll=$true; MaximumRegions=8
-    Requires=@('MintCat with UE4SSL.JavaScript stable 0.31.0 audited runtime','matching 1.2.0 Pak on participating clients')
+    Requires=@('MintCat with UE4SSL.JavaScript stable 0.31.0 audited runtime','matching 1.2.1 Pak on participating clients')
     Optional=@('Mod Hub for in-game settings')
     GameSteamBuild=$bindingBaseline.steamBuild
     GameSHA256=$bindingBaseline.sha256

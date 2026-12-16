@@ -32,15 +32,15 @@ Every broadcast is enabled by default except **Drillevator**, **Escort: drilling
 
 ## Installation
 
-The published **1.2.0** package still requires Mod Hub. In the development build, Mod Hub is optional and provides in-game settings. Without it, the mod uses your saved settings or the defaults. Keep the DLL and Pak from the same build.
+From **1.2.1**, Mod Hub is optional. Install it to change settings in game. Without it, the mod uses your saved settings or the defaults. Keep the DLL and Pak from the same build.
 
 
 ### 1. MintCat (recommended)
 
 1. Install [MintCat](https://github.com/iris-cat-dev/mintcat) and close the game.
 2. In MintCat, choose **Add mod** → **mod.io subscribe** → **OK**.
-3. In the MintCat UI, confirm that Enemy Wave Indicator and Mod Hub are enabled.
-4. The first time, start the game from MintCat and check that this mod's settings appear in Mod Hub. Later launches can start from Steam.
+3. In the MintCat UI, confirm that Enemy Wave Indicator is enabled.
+4. The first time, start the game from MintCat. Later launches can start from Steam.
 
 > [!TIP]
 > MintCat installs the DLL and merges the Pak content it manages. No manual DLL or other extra install steps are required.
@@ -48,14 +48,14 @@ The published **1.2.0** package still requires Mod Hub. In the development build
 ### 2. Manual installation
 
 1. Close the game and disable any MintCat installation of this mod to avoid loading it twice.
-2. Subscribe to and enable [Mod Hub](https://mod.io/g/drg/m/mod-hub) through DRG's in-game mod menu.
+2. Optional for settings — subscribe to and enable [Mod Hub](https://mod.io/g/drg/m/mod-hub) through DRG's in-game mod menu.
 3. Download the compatible [UE4SSL 0.31.0 runtime](https://yuri-oss-hz.oss-cn-hangzhou.aliyuncs.com/releases/ue4ssl/windows/stable/0.31.0/UE4SSL.zip).
 4. In Steam, open **Deep Rock Galactic → Manage → Browse local files**, then enter `FSD\Binaries\Win64`.
 5. Extract the runtime into `Win64` while preserving its directory structure. `dwmapi.dll` and the `ue4ss` directory should both be directly inside `Win64`.
 6. Open the Enemy Wave Indicator release ZIP and copy:
    - `main.dll` to `FSD\Binaries\Win64\ue4ss\mods\EnemyWaveIndicator\main.dll`
    - `EnemyWaveIndicator_P.pak` to `FSD\Content\Paks\EnemyWaveIndicator_P.pak`
-7. Start the game, enter the Space Rig, then configure the mod in Mod Hub once the Space Rig finishes loading.
+7. Start the game, enter the Space Rig, then configure the mod if you installed Mod Hub once the Space Rig finishes loading.
 
 > [!IMPORTANT]
 > When updating manually, replace both files. If another loader already owns `dwmapi.dll`, verify compatibility before replacing it.

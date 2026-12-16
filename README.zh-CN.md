@@ -32,15 +32,15 @@ Enemy Wave Indicator 会用发光球体、可自定义文字和距离信息，�
 
 ## 安装方法
 
-以下步骤适用于已发布的 **1.2.0**，该版本仍需 Mod Hub。开发版可以独立于 Mod Hub 运行，自动读取已有配置，无存档时使用默认值。建议搭配 Mod Hub 使用，方便在游戏内修改设置。DLL 和 Pak 请使用同一构建的文件。
+从 **1.2.1** 起，Mod Hub 改为可选，建议搭配使用，方便在游戏内调整设置。未安装时沿用已有配置，无存档时使用默认值。DLL 和 Pak 请使用同一构建的文件。
 
 
 ### 1.使用 MintCat（推荐）
 
 1. 安装 [MintCat](https://github.com/iris-cat-dev/mintcat)，并关闭游戏。
 2. 在 MintCat 点击“添加mod”-“modio订阅”-“确定”
-4. 在 MintCat 界面检查确定 Enemy Wave Indicator 和 Mod Hub 已启用。
-5. 首次需从MintCat启动游戏并检查 Mod Hub 界面是否出现本mod的设置选项；后续可直接从Steam启动
+3. 在 MintCat 界面确认已启用 Enemy Wave Indicator。
+4. 首次请从 MintCat 启动游戏，后续可直接从 Steam 启动。
 
 > [!TIP]
 > MintCat 会安装 DLL，并把它管理的 Pak 内容合并到游戏中，不需要进行手动安装 DLL 等其他操作。
@@ -48,7 +48,7 @@ Enemy Wave Indicator 会用发光球体、可自定义文字和距离信息，�
 ### 方式二：手动安装
 
 1. 关闭游戏，并禁用 MintCat 中已安装的本 Mod，避免重复加载。
-2. 通过游戏内 Mod 菜单订阅并启用 [Mod Hub](https://mod.io/g/drg/m/mod-hub)。
+2. 如需调整设置，可通过游戏内 Mod 菜单订阅并启用 [Mod Hub](https://mod.io/g/drg/m/mod-hub)。
 3. 下载兼容的 [UE4SSL 0.31.0 运行时](https://yuri-oss-hz.oss-cn-hangzhou.aliyuncs.com/releases/ue4ssl/windows/stable/0.31.0/UE4SSL.zip)。
 4. 在 Steam 中打开 **Deep Rock Galactic → 管理 → 浏览本地文件**，进入 `FSD\Binaries\Win64`。
 5. 把运行时按原目录结构解压到 `Win64`。完成后，`dwmapi.dll` 和 `ue4ss` 文件夹都应直接位于 `Win64` 下。
