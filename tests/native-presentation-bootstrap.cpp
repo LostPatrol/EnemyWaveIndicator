@@ -9,7 +9,9 @@ namespace {
 int worlds[12]{}, classToken = 0, actorToken = 0;
 void* world = nullptr;
 bool cached = false, loadFails = false, spawnFails = false, prepareFails = false, refreshFails = false;
+bool hubPresent = true;
 bool worldIsReady = true, controllerExists = false, badArguments = false;
+ewi::WorldRole networkRole = ewi::WorldRole::Authority; // Fake the active World's actual net mode.
 unsigned finds = 0, loads = 0, spawns = 0, preparations = 0, refreshCalls = 0;
 int searchFunction = 0, refreshFunction = 0;
 unsigned hubFinds = 0, hubProcesses = 0;
@@ -70,6 +72,9 @@ void* spawn(void* w, void* cls, const ewi::Position3* p) {
     return &actorToken;
 }
 bool controllerReady(void* w) { if (w != world) badArguments = true; return controllerExists; }
+// Network role is sampled from the same active World used for actor discovery.
+ewi::WorldRole worldRole(void* w) { if (w != world) badArguments = true; return networkRole; }
+bool hubReady(void* w) { if (w != world) badArguments = true; return hubPresent; }
 bool refresh(void* w) { ++refreshCalls; if (w != world) badArguments = true; return !refreshFails; }
 void* findHubFunction(const ewi::WideView* value) {
     ++hubFinds;
@@ -87,12 +92,25 @@ bool processHub(void* hub, void* function, void* parameters) {
 void setup(ewi::PresentationBootstrap& p) {
     world = &worlds[0]; cached = loadFails = spawnFails = prepareFails = refreshFails = badArguments = false;
     worldIsReady = true; controllerExists = false;
+    networkRole = ewi::WorldRole::Authority;
     finds = loads = spawns = preparations = refreshCalls = 0;
-    p.configure({find, load, valid, spawn, currentWorld, worldKind, ready, controllerReady, prepare, refresh});
+    p.configure({find, load, valid, spawn, currentWorld, worldKind, ready, controllerReady, prepare, refresh, worldRole, hubReady});
 }
 #define REQUIRE(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 }
 int main() {
+    for (bool client : {false, true}) {
+        ewi::PresentationBootstrap p; setup(p);
+        hubPresent = false;
+        if (client) { networkRole = ewi::WorldRole::Client; controllerExists = true; }
+        for (unsigned i = 0; i < 100; ++i) p.tick();
+        REQUIRE(p.status == 3 && !p.refreshAttempts && !refreshCalls && !p.refreshFailures);
+        REQUIRE(spawns == (client ? 0u : 1u) && controllerExists);
+        hubPresent = true;
+        p.tick(); p.tick();
+        REQUIRE(p.status == 3 && refreshCalls == 1 && !badArguments);
+        REQUIRE(spawns == (client ? 0u : 1u));
+    }
     {
         // Discovery alone is insufficient: the visible Mod Hub pages must be rebuilt afterwards.
         badArguments = false; hubFinds = hubProcesses = 0; hubParameterSize = 0;
@@ -168,7 +186,7 @@ int main() {
         ewi::PresentationBootstrap p; setup(p);
         ewi::ActiveWorld reader; viewportMissing = true; viewportSearches = 0;
         reader.configure({findViewport, validViewport, worldOf}); viewportReader = &reader;
-        p.configure({find, load, valid, spawn, readActiveWorld, worldKind, ready, controllerReady, prepare, refresh});
+        p.configure({find, load, valid, spawn, readActiveWorld, worldKind, ready, controllerReady, prepare, refresh, worldRole, hubReady});
         for (viewportNow = 0; viewportNow < 2000; viewportNow += 250) p.tick();
         REQUIRE(viewportSearches == 8 && !reader.disabled && !reader.reads && !spawns && p.status == 1);
         for (viewportNow = 2000; viewportNow < 6750; viewportNow += 250) p.tick();
@@ -242,6 +260,40 @@ int main() {
         REQUIRE(spawns == 2 && p.status == 3 && !badArguments);
     }
     {
+        // A client never creates Init or consumes host recovery attempts while replication is absent.
+        ewi::PresentationBootstrap p; setup(p); networkRole = ewi::WorldRole::Client;
+        for (int i = 0; i < 100; ++i) p.tick();
+        REQUIRE(p.status == 9 && p.role == ewi::WorldRole::Client && !spawns && !loads && !preparations && !refreshCalls);
+        REQUIRE(!p.attempted && !p.preparationFailures && !badArguments);
+        controllerExists = true; p.tick();
+        REQUIRE(p.status == 3 && refreshCalls == 1 && !spawns && !preparations);
+        for (int i = 0; i < 100; ++i) p.tick();
+        REQUIRE(refreshCalls == 1 && !spawns);
+        // Controller loss and late reappearance remain passive, with one registration per observation.
+        controllerExists = false; p.tick(); REQUIRE(p.status == 9);
+        controllerExists = true; p.tick(); REQUIRE(p.status == 3 && refreshCalls == 2 && !spawns);
+        world = nullptr; p.tick();
+        world = &worlds[0]; controllerExists = false; p.tick(); REQUIRE(p.status == 9 && !spawns);
+        // Returning as host can reuse the same pointer and must still create the authority-owned controller.
+        networkRole = ewi::WorldRole::Authority; p.tick();
+        REQUIRE(p.status == 3 && p.role == ewi::WorldRole::Authority && spawns == 1 && !badArguments);
+        networkRole = ewi::WorldRole::Client; controllerExists = false; p.tick();
+        REQUIRE(p.status == 9 && spawns == 1);
+    }
+    {
+        // An unavailable role bridge retries without treating the client as a host.
+        ewi::PresentationBootstrap p; setup(p); networkRole = ewi::WorldRole::Unknown;
+        for (int i = 0; i < 100; ++i) p.tick();
+        REQUIRE(p.status == 2 && !spawns && !loads);
+        networkRole = ewi::WorldRole::Client; controllerExists = true; refreshFails = true;
+        for (unsigned i = 0; i < ewi::PresentationBootstrap::MaxRefreshAttempts; ++i) p.tick();
+        REQUIRE(p.status == 8 && refreshCalls == ewi::PresentationBootstrap::MaxRefreshAttempts && !spawns);
+        for (int i = 0; i < 100; ++i) p.tick();
+        REQUIRE(refreshCalls == ewi::PresentationBootstrap::MaxRefreshAttempts && !spawns && !badArguments);
+        controllerExists = false; p.tick(); REQUIRE(p.status == 9);
+        controllerExists = true; refreshFails = false; p.tick(); REQUIRE(p.status == 3 && !spawns);
+    }
+    {
         // Repeated controller loss in one unchanged World remains strictly bounded.
         ewi::PresentationBootstrap p; setup(p); p.tick();
         for (unsigned i = 1; i < ewi::PresentationBootstrap::MaxRecoveryAttempts; ++i) {
@@ -252,5 +304,5 @@ int main() {
         for (int i = 0; i < 100; ++i) p.tick();
         REQUIRE(spawns == ewi::PresentationBootstrap::MaxRecoveryAttempts && !badArguments);
     }
-    puts("PASS: readiness-driven startup, bounded per-world retries, null travel, same-address mission reuse, controller recovery, bridge fault stop and unlimited world lifecycles.");
+    puts("PASS: readiness-driven startup, host recovery, passive client/late replication, role changes, bounded retries, null travel, same-address mission reuse, bridge fault stop and unlimited world lifecycles.");
 }

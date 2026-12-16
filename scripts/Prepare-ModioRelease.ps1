@@ -1,6 +1,11 @@
 # Package matching tested native/Blueprint artifacts for MintCat; this does not publish or install them.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$BuildDirectory, [Parameter(Mandatory)][string]$PresentationCook)
+param(
+    [Parameter(Mandatory)][string]$BuildDirectory,
+    [Parameter(Mandatory)][string]$PresentationCook,
+    [switch]$StagingOnly,
+    [string]$OutputRoot = (Join-Path $PSScriptRoot '../../agent/codex/EnemyWaveIndicator')
+)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 # Public release identity; legacy names below are runtime compatibility identifiers only.
@@ -11,22 +16,22 @@ $bindingProfile = Get-Content -LiteralPath $bindingProfilePath -Raw | ConvertFro
 $bindingBaseline = @($bindingProfile.knownBuilds)[-1]
 $native=Get-Content -LiteralPath (Join-Path $BuildDirectory 'verification.json') -Raw | ConvertFrom-Json
 $cook=Get-Content -LiteralPath (Join-Path $PresentationCook 'verification.json') -Raw | ConvertFrom-Json
-if ($native.ProbeVersion -ne $version -or $native.DiagnosticsEnabled -or $native.PredictionTest -or !$native.OfflinePassed -or !$native.CaptureOfflinePassed -or !$native.DispatchOfflinePassed -or !$native.PresentationOfflinePassed -or !$native.BindingOfflinePassed) { throw 'Missing native validation.' }
-if (!$cook.Success -or $cook.ContentOnly -or !$cook.RuntimeDllRequired -or $cook.Version -ne $version -or !$cook.AssetsOnly -or $cook.ContainsGameAssetCopies -or !$cook.InlineMaterialShaders -or !$cook.PakHashesVerified -or $cook.Files.Count -ne 18) { throw 'Missing native-Pak cook validation.' }
+if ($native.ProbeVersion -ne $version -or $native.DiagnosticsEnabled -or $native.PredictionTest -or !$native.OfflinePassed -or !$native.CaptureOfflinePassed -or !$native.DispatchOfflinePassed -or !$native.PresentationOfflinePassed -or !$native.WorldRoleOfflinePassed -or !$native.BindingOfflinePassed) { throw 'Missing native validation.' }
+if (!$cook.Success -or $cook.ContentOnly -or !$cook.RuntimeDllRequired -or $cook.Version -ne $version -or !$cook.AssetsOnly -or $cook.ContainsGameAssetCopies -or !$cook.InlineMaterialShaders -or !$cook.PakHashesVerified -or $cook.Files.Count -ne 20) { throw 'Missing native-Pak cook validation.' }
 $assets=Get-Content -LiteralPath (Join-Path $cook.Verification 'verification.json') -Raw | ConvertFrom-Json
-if (!$assets.Success -or !$assets.Validation.success -or !$assets.Validation.native_contract_test -or !$assets.Validation.replication_metadata_test -or $assets.Validation.content_only -or !$assets.Validation.automatic_pool_test -or !$assets.Validation.settings_test -or !$assets.Validation.async_resource_tests -or !$assets.Validation.red_material_test) { throw 'Missing native Blueprint validation.' }
+if (!$assets.WithoutHub -or !$assets.Success -or !$assets.Validation.success -or !$assets.Validation.native_contract_test -or !$assets.Validation.replication_metadata_test -or $assets.Validation.content_only -or !$assets.Validation.automatic_pool_test -or !$assets.Validation.settings_test -or !$assets.Validation.async_resource_tests -or !$assets.Validation.red_material_test) { throw 'Missing native Blueprint validation.' }
 if (!$native.SourceFiles -or !$assets.SourceFiles -or !$assets.Assets -or !$cook.DependencyAudit.Hash -or !$cook.PackagingConfig.Hash) { throw 'Missing input hashes.' }
 foreach ($file in @($native.SourceFiles)+@($assets.SourceFiles)+@($assets.Assets)+@($cook.Files)+@($cook.Pak,$cook.DependencyAudit,$cook.PackagingConfig)) {
     if ((Get-FileHash -LiteralPath $file.Path).Hash -ne $file.Hash) { throw "Input changed: $($file.Path)" }
 }
 $dll=Join-Path $BuildDirectory 'main.dll'
 if ((Get-FileHash -LiteralPath $dll).Hash -ne $native.SHA256) { throw 'Native DLL changed.' }
-$expected=@('BP_EwiAuto','BP_EwiResources','BP_EwiPulse','WBP_EwiMarker','SG_EwiSettings','WBP_EwiSettings','M_EwiRedPulse','InitCave','InitSpacerig') | ForEach-Object { "$_.uasset"; "$_.uexp" }
+$expected=@('BP_EwiAuto','BP_EwiHub','BP_EwiResources','BP_EwiPulse','WBP_EwiMarker','SG_EwiSettings','WBP_EwiSettings','M_EwiRedPulse','InitCave','InitSpacerig') | ForEach-Object { "$_.uasset"; "$_.uexp" }
 $actual=@($cook.Files | ForEach-Object { Split-Path $_.Path -Leaf })
 if (@(Compare-Object ($expected | Sort-Object) ($actual | Sort-Object)).Count) { throw 'Unexpected package entries.' }
 $audit=Get-Content -LiteralPath $cook.DependencyAudit.Path -Raw | ConvertFrom-Json
-if (!$audit.passed -or $audit.contentOnly -or $audit.nativeAbi -ne 65536 -or $audit.assets -ne 9) { throw 'Invalid dependency audit.' }
-$output=Join-Path $root ("agent\codex\EnemyWaveIndicator-$version-"+(Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+if (!$audit.passed -or $audit.contentOnly -or $audit.nativeAbi -ne 65536 -or $audit.assets -ne 10) { throw 'Invalid dependency audit.' }
+$output=Join-Path $OutputRoot ("EnemyWaveIndicator-$version-"+(Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory -Path $output | Out-Null
 $pak=Join-Path $output 'EnemyWaveIndicator_P.pak'
 Copy-Item -LiteralPath $dll -Destination $output
@@ -46,7 +51,8 @@ $licensePath=Join-Path $output 'LICENSES.txt'; Set-Content -LiteralPath $license
     SupportedSources=$sourceNames; PerTypeEnableAndText=$true; UnsupportedRequestedFeatures=@('independent non-wave-controller boss/direct summons','multi-second exact prediction')
     Localization=@{Languages=@('en','zh-CN');Automatic=$true;MarkerDefaults='English in every language; user editable'}
     ClientRequiresPak=$true; HostRequiresDll=$true; MaximumRegions=8
-    Requires=@('MintCat with UE4SSL.JavaScript stable 0.31.0 audited runtime','Mod Hub','matching 1.2.0 Pak on participating clients')
+    Requires=@('MintCat with UE4SSL.JavaScript stable 0.31.0 audited runtime','matching 1.2.0 Pak on participating clients')
+    Optional=@('Mod Hub for in-game settings')
     GameSteamBuild=$bindingBaseline.steamBuild
     GameSHA256=$bindingBaseline.sha256
     BindingProfileSHA256=(Get-FileHash -LiteralPath $bindingProfilePath).Hash
@@ -58,6 +64,7 @@ $licensePath=Join-Path $output 'LICENSES.txt'; Set-Content -LiteralPath $license
 $stagedArchive=$output+'.zip'
 Compress-Archive -LiteralPath (Join-Path $output 'main.dll'),$pak,$licensePath -DestinationPath $stagedArchive
 # The outer archive is public-facing. Only internal runtime identifiers retain the legacy name.
+if ($StagingOnly) { Write-Output $output; return }
 $dist=Join-Path $root 'dist'
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
 Copy-Item -LiteralPath $stagedArchive -Destination (Join-Path $dist $archiveName) -Force

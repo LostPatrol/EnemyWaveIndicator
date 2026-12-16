@@ -11,7 +11,7 @@ foreach ($asset in $verified.Assets) {
 $environment = & (Join-Path $PSScriptRoot 'Test-RenderingEnvironment.ps1') -EngineRoot $EngineRoot
 if (!$environment.CompatibleEditors.Count) { throw 'UE4.27.2 editor is missing.' }
 if (!$EngineRoot) { $EngineRoot = $environment.CompatibleEditors[0].Root }
-$evidence = Join-Path $projectRoot ('agent\codex\presentation-cook-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+$evidence = Join-Path $projectRoot ('..\agent\codex\EnemyWaveIndicator\presentation-cook-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory -Path $evidence | Out-Null
 $editor = Join-Path $EngineRoot 'Engine\Binaries\Win64\UE4Editor-Cmd.exe'
 $project = Join-Path $projectRoot 'engine\FSD\FSD.uproject'
@@ -28,7 +28,7 @@ if (Get-ChildItem -LiteralPath (Join-Path $output 'FSD\Content') -Filter 'Shader
     throw 'Custom material shaders were externalized; disable bShareMaterialShaderCode and recook.'
 }
 $files = @(Get-ChildItem -LiteralPath $cookedContent -File | Where-Object { $_.BaseName -ne 'BP_EwiVisualTest' })
-$allowed = @('BP_EwiPulse.uasset', 'BP_EwiPulse.uexp', 'WBP_EwiMarker.uasset', 'WBP_EwiMarker.uexp', 'BP_EwiResources.uasset', 'BP_EwiResources.uexp', 'BP_EwiAuto.uasset', 'BP_EwiAuto.uexp', 'M_EwiRedPulse.uasset', 'M_EwiRedPulse.uexp')
+$allowed = @('BP_EwiPulse.uasset', 'BP_EwiPulse.uexp', 'WBP_EwiMarker.uasset', 'WBP_EwiMarker.uexp', 'BP_EwiResources.uasset', 'BP_EwiResources.uexp', 'BP_EwiAuto.uasset', 'BP_EwiAuto.uexp', 'BP_EwiHub.uasset', 'BP_EwiHub.uexp', 'M_EwiRedPulse.uasset', 'M_EwiRedPulse.uexp')
 $allowed += @('InitCave.uasset','InitCave.uexp','InitSpacerig.uasset','InitSpacerig.uexp')
 $allowed += @('SG_EwiSettings.uasset','SG_EwiSettings.uexp','WBP_EwiSettings.uasset','WBP_EwiSettings.uexp')
 if ($files.Count -ne $allowed.Count) { throw 'Unexpected cooked presentation file count.' }
@@ -39,7 +39,7 @@ $dependencyLog = Join-Path $evidence 'dependency-audit.json'
 & $node (Join-Path $PSScriptRoot 'Test-PakDependencies.cjs') $cookedContent > $dependencyLog
 if ($LASTEXITCODE -ne 0) { throw 'Cooked dependency audit failed.' }
 $dependencyAudit = Get-Content -LiteralPath $dependencyLog -Raw | ConvertFrom-Json
-if (!$dependencyAudit.passed -or $dependencyAudit.assets -ne 9) { throw 'Incomplete dependency audit.' }
+if (!$dependencyAudit.passed -or $dependencyAudit.assets -ne 10) { throw 'Incomplete dependency audit.' }
 $response = Join-Path $evidence 'pak-response.txt'
 $lines = @($files | ForEach-Object { '"' + $_.FullName + '" "../../../FSD/Content/EnemyWaveIndicator/' + $_.Name + '"' })
 $lines | Set-Content -LiteralPath $response -Encoding utf8

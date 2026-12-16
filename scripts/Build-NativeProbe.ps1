@@ -11,7 +11,7 @@ $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer
 $vsPath = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (!$vsPath) { throw 'Install Desktop development with C++, including MSVC x64 and Windows SDK.' }
 & (Join-Path $vsPath 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Host
-$output = Join-Path $projectRoot ('agent\codex\native-probe-build-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+$output = Join-Path $projectRoot ('..\agent\codex\EnemyWaveIndicator\native-probe-build-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory -Path $output | Out-Null
 Push-Location $output
 try {
@@ -39,6 +39,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Presentation test compilation failed.' }
     & .\presentation-test.exe | Tee-Object presentation-test.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Presentation bootstrap tests failed.' }
+    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-world-role.cpp') /Fe:world-role-test.exe 2>&1 | Tee-Object build-world-role-test.txt | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'World role bridge test compilation failed.' }
+    & .\world-role-test.exe | Tee-Object world-role-test.txt | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'World role reflection contract tests failed.' }
     if ($PredictionTest) {
         & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-normal-prediction.cpp') /Fe:prediction-test.exe 2>&1 | Tee-Object build-prediction-test.txt | Out-Host
         if ($LASTEXITCODE -ne 0) { throw 'Normal-wave prediction tests failed to compile.' }
@@ -70,7 +74,7 @@ try {
         WorldHeaderSHA256 = (Get-FileHash (Join-Path $projectRoot 'mods\EnemyWaveNativeProbe\ActiveWorld.h')).Hash
         ProbeVersion = if ($PredictionTest) { '0.9.4-prediction-test.6' } else { '1.2.0' }
         DiagnosticsEnabled = $diagnosticsEnabled
-        DispatchOfflinePassed = $true; PresentationOfflinePassed = $true; CaptureOfflinePassed = $true; BindingOfflinePassed = $true
+        DispatchOfflinePassed = $true; PresentationOfflinePassed = $true; WorldRoleOfflinePassed = $true; CaptureOfflinePassed = $true; BindingOfflinePassed = $true
         SourceFiles = @(@(Get-ChildItem (Join-Path $projectRoot 'mods\EnemyWaveNativeProbe') -File | Where-Object Extension -in '.cpp','.h','.json') + @(Get-Item (Join-Path $projectRoot 'engine\Authoring\EwiAuthoring\Source\EwiAuthoring\Public\EwiWaveTypes.h')) + @(Get-ChildItem $vendor -File -Recurse) | Get-FileHash)
         OfflinePassed = $true; InGameVerified = $false; GameThreadVerified = $false
         NormalRuns = 2; NormalUpdates = if ($diagnosticsEnabled) { 20001 } else { 20000 }

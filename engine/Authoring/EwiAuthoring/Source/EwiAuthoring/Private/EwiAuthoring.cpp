@@ -24,6 +24,7 @@
 #include "K2Node_VariableSet.h"
 #include "K2Node_IfThenElse.h"
 #include "K2Node_DynamicCast.h"
+#include "K2Node_ClassDynamicCast.h"
 #include "K2Node_LoadAsset.h"
 #include "K2Node_ExecutionSequence.h"
 #include "K2Node_InputKey.h"
@@ -626,6 +627,26 @@ void BuildValidationFixtures()
     const FString CurveFile = FPackageName::LongPackageNameToFilename(CurvePackage->GetName(), FPackageName::GetAssetPackageExtension());
     check(UPackage::SavePackage(CurvePackage, Container, RF_Public | RF_Standalone, *CurveFile, GError, nullptr, false, true, SAVE_NoError));
 }
+
+// In-memory actor for verifying Pak-only discovery without shipping a stub or loading a real mod.
+UClass* CreateHubFixture()
+{
+    auto* Package = CreatePackage(TEXT("/Game/ModHub/Mod_ModHub"));
+    auto* BP = FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), Package, TEXT("Mod_ModHub"),
+        BPTYPE_Normal, UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+    auto* G = Graph(BP);
+    for (const TCHAR* Name : {TEXT("SearchForMods"), TEXT("RefreshPages")})
+    {
+        FString Flag = FString(TEXT("Called")) + Name;
+        Variable(BP, *Flag, Type(UEdGraphSchema_K2::PC_Boolean), TEXT("false"));
+        Compile(BP);
+        auto* Mark = Set(G, *Flag);
+        Value(Mark, *Flag, TEXT("true"));
+        Link(Custom(G, Name), TEXT("then"), Mark, TEXT("execute"));
+    }
+    Compile(BP);
+    return BP->GeneratedClass;
+}
 }
 
 class FEwiAuthoringModule final : public IModuleInterface
@@ -658,6 +679,7 @@ public:
             Ewi::BuildVisualTest();
             Ewi::BuildSettings();
             Ewi::BuildAutomatic();
+            Ewi::BuildHubAdapter();
             Ewi::BuildNativeInitializers();
             Ewi::BuildValidationFixtures();
             UE_LOG(LogTemp, Display, TEXT("EWI_AUTHORING_SUCCESS"));

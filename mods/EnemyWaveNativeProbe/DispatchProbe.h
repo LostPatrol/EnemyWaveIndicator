@@ -17,7 +17,7 @@ struct ThreadSample {
     uint32_t hubRefreshAttempts = 0, hubRefreshes = 0, hubRefreshFailures = 0;
     uint32_t viewportFinds = 0, worldReads = 0, worldChanges = 0, worldFaults = 0;
     uint64_t activeWorld = 0;
-    uint32_t worldKind = 0, excludedWorlds = 0;
+    uint32_t worldKind = 0, worldRole = 0, excludedWorlds = 0;
     uint64_t nativeWaves = 0, tagged = 0, spawnSuccesses = 0, delivered = 0, autoFrames = 0, regionsDropped = 0;
 #if EWI_DIAGNOSTICS
     uint64_t deliveryMaxMs = 0, deliveryMaxUs = 0;
@@ -65,7 +65,7 @@ public:
         uint32_t hubRefreshAttempts = 0, hubRefreshes = 0, hubRefreshFailures = 0;
         uint32_t viewportFinds = 0, worldReads = 0, worldChanges = 0, worldFaults = 0;
         uint64_t activeWorld = 0;
-        uint32_t worldKind = 0, excludedWorlds = 0;
+        uint32_t worldKind = 0, worldRole = 0, excludedWorlds = 0;
         uint64_t nativeWaves = 0, tagged = 0, spawnSuccesses = 0, delivered = 0, autoFrames = 0, regionsDropped = 0;
 #if EWI_DIAGNOSTICS
         uint64_t deliveryMaxMs = 0, deliveryMaxUs = 0;
@@ -125,7 +125,7 @@ public:
                 stats.viewportFinds = result_.viewportFinds; stats.worldReads = result_.worldReads;
                 stats.worldChanges = result_.worldChanges; stats.worldFaults = result_.worldFaults;
                 stats.activeWorld = result_.activeWorld;
-                stats.worldKind = result_.worldKind; stats.excludedWorlds = result_.excludedWorlds;
+                stats.worldKind = result_.worldKind; stats.worldRole = result_.worldRole; stats.excludedWorlds = result_.excludedWorlds;
                 stats.nativeWaves = result_.nativeWaves; stats.tagged = result_.tagged;
                 stats.spawnSuccesses = result_.spawnSuccesses; stats.delivered = result_.delivered;
                 stats.autoFrames = result_.autoFrames;

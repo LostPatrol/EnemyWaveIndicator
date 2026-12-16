@@ -24,7 +24,7 @@ foreach ($folder in @('Binaries', 'Source')) {
     }
 }
 Copy-Item -LiteralPath (Join-Path $AuthoringBuild 'EwiAuthoring.uplugin') -Destination (Join-Path $destination 'EwiAuthoring.uplugin') -Force
-$evidence = Join-Path $projectRoot ('agent\codex\presentation-check-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+$evidence = Join-Path $projectRoot ('..\agent\codex\EnemyWaveIndicator\presentation-check-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory -Path $evidence | Out-Null
 $editor = Join-Path $EngineRoot 'Engine\Binaries\Win64\UE4Editor-Cmd.exe'
 $project = Join-Path $projectRoot 'engine\FSD\FSD.uproject'
@@ -44,7 +44,22 @@ if ($validationCode -ne 0 -or !(Test-Path -LiteralPath $resultFile)) { throw "Va
 $result = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
 $validationLog = Get-Content -LiteralPath (Join-Path $evidence 'validate.log') -Raw
 if (!$result.success -or $validationLog -match 'Log\w+: Error:') { throw "Blueprint runtime validation failed. See $evidence" }
+# Validate from a fresh project, physically excluding both Hub interfaces and UI assets.
+$isolated = Join-Path $evidence 'NoHub'
+$source = Split-Path $project
+New-Item -ItemType Directory -Path "$isolated\Content\EnemyWaveIndicator","$isolated\Plugins\EwiAuthoring" | Out-Null
+Copy-Item -LiteralPath $project -Destination $isolated
+Copy-Item -LiteralPath "$destination\Binaries","$destination\EwiAuthoring.uplugin" -Destination "$isolated\Plugins\EwiAuthoring" -Recurse
+Copy-Item -LiteralPath "$source\Content\EwiValidation","$source\Content\Python" -Destination "$isolated\Content" -Recurse
+Get-ChildItem "$source\Content\EnemyWaveIndicator" -File -Filter '*.uasset' |
+    Where-Object BaseName -notin 'BP_EwiHub','WBP_EwiSettings' |
+    Copy-Item -Destination "$isolated\Content\EnemyWaveIndicator"
+& $editor "$isolated\FSD.uproject" -run=pythonscript "-script=$isolated\Content\Python\commandlet_entry.py" -unattended -nullrhi -nosplash -nosound -nocrashreports -EwiValidateAssets -EwiWithoutHub "-abslog=$evidence\without-hub.log" *> "$evidence\without-hub-console.txt"
+$withoutHub = Get-Content "$evidence\without-hub.log" -Raw
+if ($LASTEXITCODE -ne 0 -or $withoutHub -notmatch 'EWI_NO_HUB_PASS' -or $withoutHub -match 'Log\w+: Error:|LogScript: Warning:|Failed to load.*(_ModHub|BP_EwiHub|WBP_EwiSettings)') {
+    throw "Isolated validation without Mod Hub failed. See $evidence"
+}
 $assets = @(Get-ChildItem (Join-Path $projectRoot 'engine\FSD\Content\EnemyWaveIndicator') -Filter '*.uasset' -File | Get-FileHash)
-[pscustomobject]@{ Success = $true; AuthoringBuild = $AuthoringBuild; SourceFiles = @(Get-ChildItem (Join-Path $projectRoot 'engine\Authoring\EwiAuthoring') -Recurse -File | Get-FileHash); Assets = $assets; Validation = $result; GameDeployed = $false } |
+[pscustomobject]@{ Success = $true; WithoutHub = $true; AuthoringBuild = $AuthoringBuild; SourceFiles = @(Get-ChildItem (Join-Path $projectRoot 'engine\Authoring\EwiAuthoring') -Recurse -File | Get-FileHash); Assets = $assets; Validation = $result; GameDeployed = $false } |
     ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $evidence 'verification.json') -Encoding utf8
 Write-Output $evidence

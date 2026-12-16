@@ -8,13 +8,13 @@ $cook = Get-Content -LiteralPath (Join-Path $PresentationCook 'verification.json
 if (!$native.PredictionTest -or $native.ProbeVersion -ne '0.9.4-prediction-test.6' -or !$native.OfflinePassed -or !$native.PredictionOfflinePassed) {
     throw 'A verified -PredictionTest native build is required.'
 }
-if (!$cook.Success -or !$cook.AssetsOnly -or $cook.ContainsGameAssetCopies -or !$cook.PakHashesVerified -or $cook.Files.Count -ne 18) {
+if (!$cook.Success -or !$cook.AssetsOnly -or $cook.ContainsGameAssetCopies -or !$cook.PakHashesVerified -or $cook.Files.Count -ne 20) {
     throw 'A verified assets-only presentation cook is required.'
 }
 foreach ($file in @($native.SourceFiles) + @($cook.Files) + @($cook.Pak, $cook.DependencyAudit, $cook.PackagingConfig)) {
     if ((Get-FileHash -LiteralPath $file.Path).Hash -ne $file.Hash) { throw "Input changed: $($file.Path)" }
 }
-$output = Join-Path $root ('agent\codex\EnemyWaveIndicator-prediction-test-6-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+$output = Join-Path $root ('..\agent\codex\EnemyWaveIndicator\EnemyWaveIndicator-prediction-test-6-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory -Path $output | Out-Null
 $dll = Join-Path $BuildDirectory 'main.dll'
 $pak = Join-Path $output 'EnemyWaveIndicator_P.pak'

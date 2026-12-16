@@ -7,6 +7,7 @@ void BuildAutomatic()
     check(Parent && PulseClass && HudClass);
     auto* BP = Blueprint(TEXT("BP_EwiAuto"), false, Parent);
     AddControllerSettings(BP);
+    Variable(BP, TEXT("MarkerClock"), Type(UEdGraphSchema_K2::PC_Float));
     Variable(BP, TEXT("PoolAttempted"), Type(UEdGraphSchema_K2::PC_Boolean), TEXT("false"));
     Variable(BP, TEXT("PoolReady"), Type(UEdGraphSchema_K2::PC_Boolean), TEXT("false"));
     for (int32 I = 0; I < 8; ++I)
@@ -100,11 +101,25 @@ void BuildAutomatic()
         auto* Serial = Get(G, *SerialName); auto* Applied = Get(G, *AppliedName);
         auto* Different = Call(G, UKismetMathLibrary::StaticClass(), TEXT("NotEqual_IntInt")); Link(Serial, *SerialName, Different, TEXT("A")); Link(Applied, *AppliedName, Different, TEXT("B"));
         auto* Changed = Branch(G, Different, TEXT("ReturnValue")); Link(Apply[I], TEXT("then"), Changed, TEXT("execute"));
-        auto* SaveSerial = Set(G, *AppliedName); Link(Serial, *SerialName, SaveSerial, *AppliedName); Link(Changed, TEXT("then"), SaveSerial, TEXT("execute"));
+        auto* SaveSerial = Set(G, *AppliedName); Link(Serial, *SerialName, SaveSerial, *AppliedName);
         auto* RegionVisible = Get(G, *VisibleName); auto* IsVisible = Call(G, UKismetMathLibrary::StaticClass(), TEXT("Greater_IntInt")); Link(RegionVisible, *VisibleName, IsVisible, TEXT("A"));
         auto* Remaining = Call(G, UKismetMathLibrary::StaticClass(), TEXT("Subtract_FloatFloat")); Link(Get(G, *FString::Printf(TEXT("RegionExpires%d"), I)), *FString::Printf(TEXT("RegionExpires%d"), I), Remaining, TEXT("A")); auto* GameState = Call(G,UGameplayStatics::StaticClass(),TEXT("GetGameState"));
         auto* ServerTime = Call(G,AGameStateBase::StaticClass(),TEXT("GetServerWorldTimeSeconds")); Link(GameState,TEXT("ReturnValue"),ServerTime,TEXT("self"));
-        auto* Clock = Call(G,UKismetMathLibrary::StaticClass(),TEXT("SelectFloat")); Link(Call(G,UGameplayStatics::StaticClass(),TEXT("GetTimeSeconds")),TEXT("ReturnValue"),Clock,TEXT("A")); Link(ServerTime,TEXT("ReturnValue"),Clock,TEXT("B"));Link(Host,TEXT("ReturnValue"),Clock,TEXT("bPickA"));Link(Clock,TEXT("ReturnValue"),Remaining,TEXT("B"));
+        // SelectFloat evaluates both inputs. Branch before touching GameState during travel.
+        // A client without the replicated clock retries this serial on the next service tick.
+        auto* ClockRole = Branch(G, Host, TEXT("ReturnValue"));
+        Link(Changed, TEXT("then"), ClockRole, TEXT("execute"));
+        auto* LocalClock = Set(G, TEXT("MarkerClock"));
+        Link(ClockRole, TEXT("then"), LocalClock, TEXT("execute"));
+        Link(Call(G, UGameplayStatics::StaticClass(), TEXT("GetTimeSeconds")), TEXT("ReturnValue"), LocalClock, TEXT("MarkerClock"));
+        auto* HaveState = Branch(G, Valid(G, GameState, TEXT("ReturnValue")), TEXT("ReturnValue"));
+        Link(ClockRole, TEXT("else"), HaveState, TEXT("execute"));
+        auto* RemoteClock = Set(G, TEXT("MarkerClock"));
+        Link(HaveState, TEXT("then"), RemoteClock, TEXT("execute"));
+        Link(ServerTime, TEXT("ReturnValue"), RemoteClock, TEXT("MarkerClock"));
+        Link(LocalClock, TEXT("then"), SaveSerial, TEXT("execute"));
+        Link(RemoteClock, TEXT("then"), SaveSerial, TEXT("execute"));
+        Link(Get(G, TEXT("MarkerClock")), TEXT("MarkerClock"), Remaining, TEXT("B"));
         auto* Fresh = Call(G, UKismetMathLibrary::StaticClass(), TEXT("Greater_FloatFloat")); Link(Remaining, TEXT("ReturnValue"), Fresh, TEXT("A"));
         auto* VisibleFresh = Call(G, UKismetMathLibrary::StaticClass(), TEXT("BooleanAND")); Link(IsVisible, TEXT("ReturnValue"), VisibleFresh, TEXT("A")); Link(Fresh, TEXT("ReturnValue"), VisibleFresh, TEXT("B"));
         auto* Preference=Call(G,UKismetMathLibrary::StaticClass(),TEXT("BooleanAND"));Link(VisibleFresh,TEXT("ReturnValue"),Preference,TEXT("A"));Link(RegionSetting(G,I,true),TEXT("ReturnValue"),Preference,TEXT("B"));
@@ -143,7 +158,15 @@ void BuildAutomatic()
         auto* Restore = Call(G, UWidget::StaticClass(), TEXT("SetVisibility")); Link(Hud, *HudName, Restore, TEXT("self")); Value(Restore, TEXT("InVisibility"), TEXT("HitTestInvisible")); Link(VisibilityGate, TEXT("else"), Restore, TEXT("execute"));
 
         auto* Clear = Call(G, UKismetSystemLibrary::StaticClass(), TEXT("K2_ClearTimer")); Link(Self, TEXT("self"), Clear, TEXT("Object")); Value(Clear, TEXT("FunctionName"), *HideName); Link(CleanupExec, TEXT("then"), Clear, TEXT("execute"));
-        auto* CleanHud = Branch(G, HudValid, TEXT("ReturnValue")); Link(Clear, TEXT("then"), CleanHud, TEXT("execute"));
+        // Reset only local consumption state. A replacement pool must replay live replicated regions.
+        auto* ResetSerial = Set(G, *AppliedName);
+        Value(ResetSerial, *AppliedName, TEXT("0"));
+        Link(Clear, TEXT("then"), ResetSerial, TEXT("execute"));
+        auto* ResetVisibility = Set(G, *ShownName);
+        Value(ResetVisibility, *ShownName, TEXT("0"));
+        Link(ResetSerial, TEXT("then"), ResetVisibility, TEXT("execute"));
+        auto* CleanHud = Branch(G, HudValid, TEXT("ReturnValue"));
+        Link(ResetVisibility, TEXT("then"), CleanHud, TEXT("execute"));
         auto* Remove = Call(G, UWidget::StaticClass(), TEXT("RemoveFromParent")); Link(Hud, *HudName, Remove, TEXT("self")); Link(CleanHud, TEXT("then"), Remove, TEXT("execute"));
         auto* CleanPulse = Branch(G, PulseValid, TEXT("ReturnValue")); Link(Remove, TEXT("then"), CleanPulse, TEXT("execute")); Link(CleanHud, TEXT("else"), CleanPulse, TEXT("execute"));
         auto* Destroy = Call(G, AActor::StaticClass(), TEXT("K2_DestroyActor")); Link(Pulse, *PulseName, Destroy, TEXT("self")); Link(CleanPulse, TEXT("then"), Destroy, TEXT("execute"));
@@ -154,6 +177,9 @@ void BuildAutomatic()
     auto* ReadyPool = Set(G, TEXT("PoolReady")); Value(ReadyPool, TEXT("PoolReady"), TEXT("true")); Link(BuildExec, TEXT("then"), ReadyPool, TEXT("execute"));
     auto* ClearReady = Set(G, TEXT("PoolReady")); Value(ClearReady, TEXT("PoolReady"), TEXT("false")); Link(CleanupExec, TEXT("then"), ClearReady, TEXT("execute"));
     auto* ClearAttempted = Set(G, TEXT("PoolAttempted")); Value(ClearAttempted, TEXT("PoolAttempted"), TEXT("false")); Link(ClearReady, TEXT("then"), ClearAttempted, TEXT("execute"));
+    auto* ResetSettings = Set(G, TEXT("AppliedSettingsRevision"));
+    Value(ResetSettings, TEXT("AppliedSettingsRevision"), TEXT("0"));
+    Link(ClearAttempted, TEXT("then"), ResetSettings, TEXT("execute"));
     auto* End = Event(G, AActor::StaticClass(), TEXT("ReceiveEndPlay"));
     auto* Clean = Call(G, BP->GeneratedClass, TEXT("CleanupPool")); Link(End, TEXT("then"), Clean, TEXT("execute"));
     auto* ParentEnd = Node<UK2Node_CallParentFunction>(G); ParentEnd->SetFromFunction(AActor::StaticClass()->FindFunctionByName(TEXT("ReceiveEndPlay"))); ParentEnd->AllocateDefaultPins();

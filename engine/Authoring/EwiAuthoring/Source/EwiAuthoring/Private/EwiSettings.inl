@@ -263,11 +263,19 @@ void BuildSettings()
 void AddControllerSettings(UBlueprint* BP)
 {
     auto* SaveClass = LoadClass<USaveGame>(nullptr, TEXT("/Game/EnemyWaveIndicator/SG_EwiSettings.SG_EwiSettings_C"));
-    auto* PageClass = LoadClass<UUserWidget>(nullptr, TEXT("/Game/EnemyWaveIndicator/WBP_EwiSettings.WBP_EwiSettings_C"));
     Variable(BP, TEXT("Settings"), Type(UEdGraphSchema_K2::PC_Object, SaveClass));
-    Variable(BP, TEXT("SettingsPage"), Type(UEdGraphSchema_K2::PC_Object, PageClass));
     Variable(BP, TEXT("AppliedSettingsRevision"), Type(UEdGraphSchema_K2::PC_Int));
     Variable(BP, TEXT("DurationSec"), Type(UEdGraphSchema_K2::PC_Float), TEXT("8"));
+}
+
+// Local-only adapter. Load only after finding a live Hub.
+// The replicated controller and the Init classes must never import it.
+void BuildHubAdapter()
+{
+    auto* Controller = LoadClass<AActor>(nullptr, TEXT("/Game/EnemyWaveIndicator/BP_EwiAuto.BP_EwiAuto_C"));
+    auto* BP = Blueprint(TEXT("BP_EwiHub"), false, AActor::StaticClass());
+    auto* PageClass = LoadClass<UUserWidget>(nullptr, TEXT("/Game/EnemyWaveIndicator/WBP_EwiSettings.WBP_EwiSettings_C"));
+    Variable(BP, TEXT("SettingsPage"), Type(UEdGraphSchema_K2::PC_Object, PageClass));
     check(FBlueprintEditorUtils::ImplementNewInterface(BP, HubInterface(TEXT("IHubMod"))->GetFName()));
     auto* Info = HubResult(BP, TEXT("GetModInfo"));
     // Match the last working registration contract: no runtime calls inside GetModInfo.
@@ -275,12 +283,119 @@ void AddControllerSettings(UBlueprint* BP)
     const TCHAR* Values[] = {TEXT("Enemy Wave Indicator"), TEXT("LostPatrol"), TEXT("1.2.0")};
     for (int32 I = 0; I < 3; ++I)
         GetDefault<UEdGraphSchema_K2>()->TrySetDefaultText(*Pin(Info, Names[I]), FText::FromString(Values[I]));
+    Compile(BP);
+    auto* Result = HubResult(BP, TEXT("GetModPages")); auto* PagesGraph = Result->GetGraph();
+    UK2Node_FunctionEntry* Entry = nullptr; for (auto* N : PagesGraph->Nodes) if (auto* E = Cast<UK2Node_FunctionEntry>(N)) Entry = E;
+    check(Entry); Pin(Entry, TEXT("then"))->BreakAllPinLinks();
+    // Resolve on discovery so controller replacement rebinds the cached page to the new save.
+    auto* Find = Call(PagesGraph, UGameplayStatics::StaticClass(), TEXT("GetActorOfClass"));
+    Pin(Find, TEXT("ActorClass"))->DefaultObject = Controller;
+    Link(Entry, TEXT("then"), Find, TEXT("execute"));
+    auto* CastController = Node<UK2Node_DynamicCast>(PagesGraph);
+    CastController->TargetType = Controller;
+    CastController->SetPurity(true);
+    CastController->AllocateDefaultPins();
+    check(GetDefault<UEdGraphSchema_K2>()->TryCreateConnection(Pin(Find, TEXT("ReturnValue")), CastController->GetCastSourcePin()));
+    const FString Output = CastController->GetCastResultPin()->PinName.ToString();
+    auto* Config = Field(PagesGraph, Controller, TEXT("Settings"), CastController, *Output);
+    auto* Present = Branch(PagesGraph, Valid(PagesGraph, CastController, *Output), TEXT("ReturnValue"));
+    Link(Find, TEXT("then"), Present, TEXT("execute"));
+    auto* Page = Get(PagesGraph, TEXT("SettingsPage")); auto* HavePage = Branch(PagesGraph, Valid(PagesGraph, Page, TEXT("SettingsPage")), TEXT("ReturnValue")); Link(Present, TEXT("then"), HavePage, TEXT("execute"));
+    auto* NewPage = Call(PagesGraph, UWidgetBlueprintLibrary::StaticClass(), TEXT("Create")); Pin(NewPage, TEXT("WidgetType"))->DefaultObject = PageClass;
+    auto* Player = Call(PagesGraph, UGameplayStatics::StaticClass(), TEXT("GetPlayerController")); Link(Player, TEXT("ReturnValue"), NewPage, TEXT("OwningPlayer")); Link(HavePage, TEXT("else"), NewPage, TEXT("execute"));
+    auto* PageCast = Node<UK2Node_DynamicCast>(PagesGraph); PageCast->TargetType = PageClass; PageCast->AllocateDefaultPins(); PageCast->SetPurity(true);
+    check(GetDefault<UEdGraphSchema_K2>()->TryCreateConnection(Pin(NewPage, TEXT("ReturnValue")), PageCast->GetCastSourcePin()));
+    auto* StorePage = Set(PagesGraph, TEXT("SettingsPage")); check(GetDefault<UEdGraphSchema_K2>()->TryCreateConnection(PageCast->GetCastResultPin(), Pin(StorePage, TEXT("SettingsPage")))); Link(NewPage, TEXT("then"), StorePage, TEXT("execute"));
+    auto* PageConfig = WriteField(PagesGraph, PageClass, TEXT("Settings"), Page, TEXT("SettingsPage")); Link(Config, TEXT("Settings"), PageConfig, TEXT("Settings")); Link(HavePage, TEXT("then"), PageConfig, TEXT("execute")); Link(StorePage, TEXT("then"), PageConfig, TEXT("execute")); Link(PageConfig, TEXT("then"), Result, TEXT("execute"));
+    auto* Array = Node<UK2Node_MakeArray>(PagesGraph); Array->AllocateDefaultPins(); Link(Array, TEXT("Array"), Result, TEXT("HubPages")); Link(Page, TEXT("SettingsPage"), Array, TEXT("[0]"));
+    Compile(BP);
+    Save(BP);
+}
+
+// A Pak-only client receives BP_EwiAuto from the host but has no native bootstrap.
+// Resolve only an already loaded Hub class, never force-load an absent mod.
+void BuildClientHubRegistration(UEdGraph* G, UEdGraphNode* Loaded, UEdGraphNode* Created)
+{
+    auto* Authority = Branch(G, Call(G, UKismetSystemLibrary::StaticClass(), TEXT("IsServer")), TEXT("ReturnValue"));
+    Link(Loaded, TEXT("then"), Authority, TEXT("execute"));
+    Link(Created, TEXT("then"), Authority, TEXT("execute"));
+    auto* Self = Node<UK2Node_Self>(G);
+    Self->AllocateDefaultPins();
+    auto Timer = [G](UEdGraphNode* Target, const TCHAR* Output, const TCHAR* Function, const TCHAR* Delay) {
+        auto* T = Call(G, UKismetSystemLibrary::StaticClass(), TEXT("K2_SetTimer"));
+        Link(Target, Output, T, TEXT("Object"));
+        Value(T, TEXT("FunctionName"), Function);
+        Value(T, TEXT("Time"), Delay);
+        return T;
+    };
+    auto* Later = Timer(Self, TEXT("self"), TEXT("RegisterClientHub"), TEXT("1.0"));
+    // Permit delayed Hub creation on Pak-only clients, then stop even when no Hub is installed.
+    Value(Later, TEXT("bLooping"), TEXT("true"));
+    Link(Authority, TEXT("else"), Later, TEXT("execute"));
+    auto* Stop = Timer(Self, TEXT("self"), TEXT("StopClientHubLookup"), TEXT("10.5"));
+    Link(Later, TEXT("then"), Stop, TEXT("execute"));
+    auto* Clear = Call(G, UKismetSystemLibrary::StaticClass(), TEXT("K2_ClearTimer"));
+    Link(Self, TEXT("self"), Clear, TEXT("Object"));
+    Value(Clear, TEXT("FunctionName"), TEXT("RegisterClientHub"));
+    Link(Custom(G, TEXT("StopClientHubLookup")), TEXT("then"), Clear, TEXT("execute"));
+    auto* Register = Custom(G, TEXT("RegisterClientHub"));
+    auto SoftClass = [G](const TCHAR* Path) {
+        auto* Make = Call(G, UKismetSystemLibrary::StaticClass(), TEXT("MakeSoftClassPath"));
+        Value(Make, TEXT("PathString"), Path);
+        auto* Ref = Call(G, UKismetSystemLibrary::StaticClass(), TEXT("Conv_SoftClassPathToSoftClassRef"));
+        Link(Make, TEXT("ReturnValue"), Ref, TEXT("SoftClassPath"));
+        return Ref;
+    };
+    auto ActorClass = [G](UEdGraphNode* Source) {
+        auto* CastNode = Node<UK2Node_ClassDynamicCast>(G);
+        CastNode->TargetType = AActor::StaticClass();
+        CastNode->SetPurity(true);
+        CastNode->AllocateDefaultPins();
+        check(GetDefault<UEdGraphSchema_K2>()->TryCreateConnection(Pin(Source, TEXT("ReturnValue")), CastNode->GetCastSourcePin()));
+        return CastNode;
+    };
+    auto* Resolve = Call(G, UKismetSystemLibrary::StaticClass(), TEXT("Conv_SoftClassReferenceToClass"));
+    Link(SoftClass(TEXT("/Game/ModHub/Mod_ModHub.Mod_ModHub_C")), TEXT("ReturnValue"), Resolve, TEXT("SoftClass"));
+    auto FindActor = [G](UK2Node_ClassDynamicCast* Class, UEdGraphNode* Previous) {
+        auto* ValidClass = Call(G, UKismetSystemLibrary::StaticClass(), TEXT("IsValidClass"));
+        auto* Find = Call(G, UGameplayStatics::StaticClass(), TEXT("GetActorOfClass"));
+        auto* Schema = GetDefault<UEdGraphSchema_K2>();
+        check(Schema->TryCreateConnection(Class->GetCastResultPin(), Pin(ValidClass, TEXT("Class"))));
+        check(Schema->TryCreateConnection(Class->GetCastResultPin(), Pin(Find, TEXT("ActorClass"))));
+        auto* Gate = Branch(G, ValidClass, TEXT("ReturnValue"));
+        Link(Previous, TEXT("then"), Gate, TEXT("execute"));
+        Link(Gate, TEXT("then"), Find, TEXT("execute"));
+        return Find;
+    };
+    auto* Hub = FindActor(ActorClass(Resolve), Register);
+    auto* Live = Branch(G, Valid(G, Hub, TEXT("ReturnValue")), TEXT("ReturnValue"));
+    Link(Hub, TEXT("then"), Live, TEXT("execute"));
+    auto* Done = Call(G, UKismetSystemLibrary::StaticClass(), TEXT("K2_ClearTimer"));
+    Link(Self, TEXT("self"), Done, TEXT("Object"));
+    Value(Done, TEXT("FunctionName"), TEXT("RegisterClientHub"));
+    Link(Live, TEXT("then"), Done, TEXT("execute"));
+    auto* Load = Call(G, UKismetSystemLibrary::StaticClass(), TEXT("LoadClassAsset_Blocking"));
+    Link(SoftClass(TEXT("/Game/EnemyWaveIndicator/BP_EwiHub.BP_EwiHub_C")), TEXT("ReturnValue"), Load, TEXT("AssetClass"));
+    Link(Done, TEXT("then"), Load, TEXT("execute"));
+    auto* Adapter = ActorClass(Load);
+    auto* Existing = FindActor(Adapter, Load);
+    auto* Present = Branch(G, Valid(G, Existing, TEXT("ReturnValue")), TEXT("ReturnValue"));
+    Link(Existing, TEXT("then"), Present, TEXT("execute"));
+    auto* Spawn = Node<UK2Node_SpawnActorFromClass>(G);
+    Spawn->AllocateDefaultPins();
+    check(GetDefault<UEdGraphSchema_K2>()->TryCreateConnection(Adapter->GetCastResultPin(), Spawn->GetClassPin()));
+    Link(Call(G, UKismetMathLibrary::StaticClass(), TEXT("MakeTransform")), TEXT("ReturnValue"), Spawn, TEXT("SpawnTransform"));
+    Value(Spawn, TEXT("CollisionHandlingOverride"), TEXT("AlwaysSpawn"));
+    Link(Present, TEXT("else"), Spawn, TEXT("execute"));
+    auto* Search = Timer(Hub, TEXT("ReturnValue"), TEXT("SearchForMods"), TEXT("0.1"));
+    auto* Refresh = Timer(Hub, TEXT("ReturnValue"), TEXT("RefreshPages"), TEXT("0.2"));
+    Link(Spawn, TEXT("then"), Search, TEXT("execute"));
+    Link(Search, TEXT("then"), Refresh, TEXT("execute"));
 }
 
 void BuildControllerSettings(UBlueprint* BP, UEdGraph* G, UClass* PulseClass, UClass* HudClass)
 {
     auto* SaveClass = LoadClass<USaveGame>(nullptr, TEXT("/Game/EnemyWaveIndicator/SG_EwiSettings.SG_EwiSettings_C"));
-    auto* PageClass = LoadClass<UUserWidget>(nullptr, TEXT("/Game/EnemyWaveIndicator/WBP_EwiSettings.WBP_EwiSettings_C"));
     auto* Config = Get(G, TEXT("Settings"));
     // One tiny settings file read during world startup, never in spawn or frame callbacks.
     auto* Begin = Event(G, AActor::StaticClass(), TEXT("ReceiveBeginPlay"));
@@ -298,17 +413,7 @@ void BuildControllerSettings(UBlueprint* BP, UEdGraph* G, UClass* PulseClass, UC
     check(GetDefault<UEdGraphSchema_K2>()->TryCreateConnection(Pin(Create, TEXT("ReturnValue")), CastNew->GetCastSourcePin()));
     auto* StoreNew = Set(G, TEXT("Settings")); check(GetDefault<UEdGraphSchema_K2>()->TryCreateConnection(CastNew->GetCastResultPin(), Pin(StoreNew, TEXT("Settings")))); Link(Create, TEXT("then"), StoreNew, TEXT("execute"));
 
-    auto* Result = HubResult(BP, TEXT("GetModPages")); auto* PagesGraph = Result->GetGraph();
-    UK2Node_FunctionEntry* Entry = nullptr; for (auto* N : PagesGraph->Nodes) if (auto* E = Cast<UK2Node_FunctionEntry>(N)) Entry = E;
-    check(Entry); Pin(Entry, TEXT("then"))->BreakAllPinLinks();
-    auto* Page = Get(PagesGraph, TEXT("SettingsPage")); auto* HavePage = Branch(PagesGraph, Valid(PagesGraph, Page, TEXT("SettingsPage")), TEXT("ReturnValue")); Link(Entry, TEXT("then"), HavePage, TEXT("execute")); Link(HavePage, TEXT("then"), Result, TEXT("execute"));
-    auto* NewPage = Call(PagesGraph, UWidgetBlueprintLibrary::StaticClass(), TEXT("Create")); Pin(NewPage, TEXT("WidgetType"))->DefaultObject = PageClass;
-    auto* Player = Call(PagesGraph, UGameplayStatics::StaticClass(), TEXT("GetPlayerController")); Link(Player, TEXT("ReturnValue"), NewPage, TEXT("OwningPlayer")); Link(HavePage, TEXT("else"), NewPage, TEXT("execute"));
-    auto* PageCast = Node<UK2Node_DynamicCast>(PagesGraph); PageCast->TargetType = PageClass; PageCast->AllocateDefaultPins(); PageCast->SetPurity(true);
-    check(GetDefault<UEdGraphSchema_K2>()->TryCreateConnection(Pin(NewPage, TEXT("ReturnValue")), PageCast->GetCastSourcePin()));
-    auto* StorePage = Set(PagesGraph, TEXT("SettingsPage")); check(GetDefault<UEdGraphSchema_K2>()->TryCreateConnection(PageCast->GetCastResultPin(), Pin(StorePage, TEXT("SettingsPage")))); Link(NewPage, TEXT("then"), StorePage, TEXT("execute"));
-    auto* PageConfig = WriteField(PagesGraph, PageClass, TEXT("Settings"), Page, TEXT("SettingsPage")); Link(Get(PagesGraph, TEXT("Settings")), TEXT("Settings"), PageConfig, TEXT("Settings")); Link(StorePage, TEXT("then"), PageConfig, TEXT("execute")); Link(PageConfig, TEXT("then"), Result, TEXT("execute"));
-    auto* Array = Node<UK2Node_MakeArray>(PagesGraph); Array->AllocateDefaultPins(); Link(Array, TEXT("Array"), Result, TEXT("HubPages")); Link(Page, TEXT("SettingsPage"), Array, TEXT("[0]"));
+    BuildClientHubRegistration(G, Store, StoreNew);
 
     // A revision compare is the only per-frame configuration work; edits update the fixed pool once.
     auto* Refresh = Custom(G, TEXT("RefreshSettings"));

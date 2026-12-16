@@ -32,6 +32,8 @@ Every broadcast is enabled by default except **Drillevator**, **Escort: drilling
 
 ## Installation
 
+The published **1.2.0** package still requires Mod Hub. In the development build, Mod Hub is optional and provides in-game settings. Without it, the mod uses your saved settings or the defaults. Keep the DLL and Pak from the same build.
+
 
 ### 1. MintCat (recommended)
 

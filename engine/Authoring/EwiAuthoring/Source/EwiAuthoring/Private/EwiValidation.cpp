@@ -1,5 +1,7 @@
 // Headless integration tests follow UE's EngineAutomationTests transient UWorld lifecycle.
 #include "EwiValidation.h"
+#include "GameFramework/SaveGame.h"
+#include "Misc/PackageName.h"
 #include "EwiWaveTypes.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -31,6 +33,7 @@
 #include "GameFramework/DefaultPawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/Culture.h"
 #include "EwiValidationPlayerController.h"
@@ -95,6 +98,35 @@ bool TickUntil(UWorld* World, TFunctionRef<bool()> Complete, int32 MaximumTicks 
     return false;
 }
 
+bool ConfigureWorld(FTestWorld& Test, AEwiValidationPlayerController*& Host,
+    AEwiValidationPlayerController*& Remote, TSharedPtr<SOverlay>& Overlay, bool RemoteFirst)
+{
+    auto* Instance = NewObject<UGameInstance>(GEngine);
+    Test.World->SetGameInstance(Instance);
+    auto* Viewport = NewObject<UGameViewportClient>(GEngine);
+    const TSharedRef<SOverlay> ViewportOverlay = SNew(SOverlay);
+    Overlay = ViewportOverlay;
+    Viewport->SetViewportOverlayWidget(TSharedPtr<SWindow>(), ViewportOverlay);
+    GEngine->GetWorldContextFromWorldChecked(Test.World).GameViewport = Viewport;
+
+    if (RemoteFirst)
+    {
+        Remote = Test.World->SpawnActor<AEwiValidationPlayerController>();
+        if (Remote) Remote->bValidationLocal = false;
+    }
+    Host = Test.World->SpawnActor<AEwiValidationPlayerController>();
+    if (Host)
+    {
+        Host->bValidationLocal = true;
+        auto* Local = NewObject<ULocalPlayer>(GEngine);
+        Local->SetControllerId(0);
+        Host->Player = Local;
+        Local->PlayerController = Host;
+    }
+    if (!RemoteFirst) Remote = nullptr;
+    return Instance && Viewport && Host;
+}
+
 // Exercise Auto's real BeginPlay/Tick pool path under both local-first and remote-first ordering.
 bool ValidateListenHostControllerSelection(UClass* AutomaticClass)
 {
@@ -103,35 +135,6 @@ bool ValidateListenHostControllerSelection(UClass* AutomaticClass)
         auto& NullRenderer = FModuleManager::LoadModuleChecked<ISlateNullRendererModule>(TEXT("SlateNullRenderer"));
         FSlateApplication::InitializeAsStandaloneApplication(NullRenderer.CreateSlateNullRenderer());
     }
-    auto ConfigureWorld = [](FTestWorld& Test, AEwiValidationPlayerController*& Host,
-        AEwiValidationPlayerController*& Remote, TSharedPtr<SOverlay>& Overlay, bool RemoteFirst)
-    {
-        auto* Instance = NewObject<UGameInstance>(GEngine);
-        Test.World->SetGameInstance(Instance);
-        auto* Viewport = NewObject<UGameViewportClient>(GEngine);
-        const TSharedRef<SOverlay> ViewportOverlay = SNew(SOverlay);
-        Overlay = ViewportOverlay;
-        Viewport->SetViewportOverlayWidget(TSharedPtr<SWindow>(), ViewportOverlay);
-        GEngine->GetWorldContextFromWorldChecked(Test.World).GameViewport = Viewport;
-
-        if (RemoteFirst)
-        {
-            Remote = Test.World->SpawnActor<AEwiValidationPlayerController>();
-            if (Remote) Remote->bValidationLocal = false;
-        }
-        Host = Test.World->SpawnActor<AEwiValidationPlayerController>();
-        if (Host)
-        {
-            Host->bValidationLocal = true;
-            auto* Local = NewObject<ULocalPlayer>(GEngine);
-            Local->SetControllerId(0);
-            Host->Player = Local;
-            Local->PlayerController = Host;
-        }
-        if (!RemoteFirst) Remote = nullptr;
-        return Instance && Viewport && Host;
-    };
-
     // Normal listen-host order: adding a remote controller must not disturb the existing local pool.
     {
         FTestWorld Test;
@@ -140,6 +143,14 @@ bool ValidateListenHostControllerSelection(UClass* AutomaticClass)
         TSharedPtr<SOverlay> Overlay;
         EWI_REQUIRE(Test.World && ConfigureWorld(Test, Host, Remote, Overlay, false));
         EWI_REQUIRE(UGameplayStatics::GetPlayerController(Test.World, 0) == Host && Host->IsLocalController());
+        // Check the DLL's gameplay readiness query against the actual engine ABI.
+        auto* Query = UGameplayStatics::StaticClass()->FindFunctionByName(TEXT("GetPlayerController"));
+        EWI_REQUIRE(Query && Query->ParmsSize == 24 && Query->NumParms == 3);
+        EWI_REQUIRE(Query->GetPathName() == TEXT("/Script/Engine.GameplayStatics:GetPlayerController"));
+        EWI_REQUIRE(GetMutableDefault<UGameplayStatics>()->GetPathName() == TEXT("/Script/Engine.Default__GameplayStatics"));
+        struct FPlayerQuery { UObject* World; int32 Index; APlayerController* Player; } Params{Test.World, 0, nullptr};
+        GetMutableDefault<UGameplayStatics>()->ProcessEvent(Query, &Params);
+        EWI_REQUIRE(Params.Player == Host);
         auto* Controller = Test.World->SpawnActor<AActor>(AutomaticClass);
         auto* PoolReady = FindFProperty<FBoolProperty>(AutomaticClass, TEXT("PoolReady"));
         auto* Hud = FindFProperty<FObjectPropertyBase>(AutomaticClass, TEXT("AutoHud0"));
@@ -217,8 +228,14 @@ bool ValidateListenHostControllerSelection(UClass* AutomaticClass)
         EWI_REQUIRE(LocalHud->GetVisibility() == ESlateVisibility::HitTestInvisible);
         Controller->ProcessEvent(Cleanup, nullptr);
         EWI_REQUIRE(!PoolAttempted->GetPropertyValue_InContainer(Controller) && !PoolReady->GetPropertyValue_InContainer(Controller));
+        EWI_REQUIRE(TickUntil(Test.World, [&] { return PoolReady->GetPropertyValue_InContainer(Controller); }));
+        Controller->ProcessEvent(Service, nullptr);
+        auto* Rebuilt = Cast<UUserWidget>(Hud->GetObjectPropertyValue_InContainer(Controller));
+        EWI_REQUIRE(Rebuilt && Rebuilt != LocalHud && Rebuilt->GetOwningPlayer() == Host);
+        EWI_REQUIRE(Serial->GetPropertyValue_InContainer(Controller) == 1);
+        EWI_REQUIRE(Rebuilt->GetVisibility() == ESlateVisibility::HitTestInvisible);
         EWI_REQUIRE(Controller->Destroy() && Host->Destroy() && Remote->Destroy());
-        UE_LOG(LogTemp, Display, TEXT("EWI_TEST remote-first ordering selected the local host and cleanup enabled retry"));
+        UE_LOG(LogTemp, Display, TEXT("EWI_TEST remote-first local host and rebuilt pool replay of live serial passed"));
     }
     return true;
 }
@@ -472,10 +489,23 @@ bool ValidateAutomatic(UClass* PulseClass, UClass* WidgetClass)
     EWI_REQUIRE(Test.World && Class);
     auto* Controller = Test.World->SpawnActor<AActor>(Class);
     auto* HubModInterface = LoadClass<UInterface>(nullptr, TEXT("/Game/_ModHub/IHubMod.IHubMod_C"));
-    EWI_REQUIRE(HubModInterface && Class->ImplementsInterface(HubModInterface));
+    EWI_REQUIRE(HubModInterface && !Class->ImplementsInterface(HubModInterface));
+    auto* AdapterClass = LoadClass<AActor>(nullptr, TEXT("/Game/EnemyWaveIndicator/BP_EwiHub.BP_EwiHub_C"));
+    EWI_REQUIRE(AdapterClass && AdapterClass->ImplementsInterface(HubModInterface));
+    auto* Register = Class->FindFunctionByName(TEXT("RegisterClientHub"));
+    EWI_REQUIRE(Controller && Register);
+    Controller->ProcessEvent(Register, nullptr);
+    EWI_REQUIRE(!UGameplayStatics::GetActorOfClass(Test.World, AdapterClass));
+    auto* TestHubClass = Ewi::CreateHubFixture();
+    auto* TestHub = Test.World->SpawnActor<AActor>(TestHubClass);
+    EWI_REQUIRE(TestHub);
+    Controller->ProcessEvent(Register, nullptr);
+    Controller->ProcessEvent(Register, nullptr);
+    auto* Adapter = UGameplayStatics::GetActorOfClass(Test.World, AdapterClass);
+    EWI_REQUIRE(Adapter && !Adapter->GetIsReplicated());
     TArray<AActor*> DiscoveredMods;
     UGameplayStatics::GetAllActorsWithInterface(Test.World, HubModInterface, DiscoveredMods);
-    EWI_REQUIRE(DiscoveredMods.Contains(Controller));
+    EWI_REQUIRE(DiscoveredMods.Num() == 1 && DiscoveredMods.Contains(Adapter) && !DiscoveredMods.Contains(Controller));
     EWI_REQUIRE(Class->FindFunctionByName(TEXT("EwiPoll")));
     auto* Service = Class->FindFunctionByName(TEXT("ServiceRegions"));
     auto* Attempted = FindFProperty<FBoolProperty>(Class, TEXT("PoolAttempted"));
@@ -484,6 +514,13 @@ bool ValidateAutomatic(UClass* PulseClass, UClass* WidgetClass)
     EWI_REQUIRE(Controller->bAlwaysRelevant && Controller->NetUpdateFrequency == 20.f && Controller->MinNetUpdateFrequency == 20.f);
     ++GFrameCounter; Test.World->Tick(LEVELTICK_All, 0.1f);
     EWI_REQUIRE(!Attempted->GetPropertyValue_InContainer(Controller));
+    // TimerManager activates newly scheduled timers on its first World tick.
+    for (const TCHAR* Flag : {TEXT("CalledSearchForMods"), TEXT("CalledRefreshPages")})
+    {
+        auto* Called = FindFProperty<FBoolProperty>(TestHubClass, Flag);
+        EWI_REQUIRE(Called && TickUntil(Test.World, [&] { return Called->GetPropertyValue_InContainer(TestHub); }, 10));
+    }
+    UE_LOG(LogTemp, Display, TEXT("EWI_TEST Pak-only adapter discovery, deduplication and paired Hub notifications passed"));
     auto* Material = LoadObject<UMaterial>(nullptr, TEXT("/Game/EnemyWaveIndicator/M_EwiRedPulse.M_EwiRedPulse"));
     auto* Scale = LoadObject<UCurveFloat>(nullptr, TEXT("/Game/EwiValidation/CF_TestScale.CF_TestScale"));
     auto* Alpha = LoadObject<UCurveFloat>(nullptr, TEXT("/Game/EwiValidation/CF_TestAlpha.CF_TestAlpha"));
@@ -594,7 +631,7 @@ bool ValidateAutomatic(UClass* PulseClass, UClass* WidgetClass)
     auto* PageClass = LoadClass<UUserWidget>(nullptr, TEXT("/Game/EnemyWaveIndicator/WBP_EwiSettings.WBP_EwiSettings_C"));
     FScopedLanguage Language;
     EWI_REQUIRE(Language.Set(TEXT("en")));
-    auto* Page = NewObject<UUserWidget>(GetTransientPackage(), PageClass);
+    auto* Page = NewObject<UUserWidget>(Test.World, PageClass);
     EWI_REQUIRE(Settings && Page && Page->Initialize());
     FindFProperty<FObjectPropertyBase>(PageClass, TEXT("Settings"))->SetObjectPropertyValue_InContainer(Page, Settings);
     const FString Slot = TEXT("EwiValidationSettings_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
@@ -629,9 +666,9 @@ bool ValidateAutomatic(UClass* PulseClass, UClass* WidgetClass)
     EWI_REQUIRE(SettingsPanel->GetChildAt(2) == WaveGrid && SettingsPanel->GetChildAt(4) == TextGrid && SettingsPanel->GetChildAt(8) == SphereGrid);
     EWI_REQUIRE(WaveGrid->GetChildrenCount() == ewi::WaveTypeCount * 3 && TextGrid->GetChildrenCount() == 16 && SphereGrid->GetChildrenCount() == 12);
     EWI_REQUIRE(TextOutput(Page, TEXT("GetPageInfo"), TEXT("PageName")) == TEXT("Indicator settings"));
-    EWI_REQUIRE(TextOutput(Controller, TEXT("GetModInfo"), TEXT("ModName")) == TEXT("Enemy Wave Indicator"));
+    EWI_REQUIRE(TextOutput(Adapter, TEXT("GetModInfo"), TEXT("ModName")) == TEXT("Enemy Wave Indicator"));
     EWI_REQUIRE(Language.Set(TEXT("zh-CN")));
-    auto* ChinesePage = NewObject<UUserWidget>(GetTransientPackage(), PageClass);
+    auto* ChinesePage = NewObject<UUserWidget>(Test.World, PageClass);
     EWI_REQUIRE(ChinesePage && ChinesePage->Initialize());
     FindFProperty<FObjectPropertyBase>(PageClass, TEXT("Settings"))->SetObjectPropertyValue_InContainer(ChinesePage, Settings);
     ChinesePage->ProcessEvent(PageClass->FindFunctionByName(TEXT("Construct")), nullptr);
@@ -656,7 +693,7 @@ bool ValidateAutomatic(UClass* PulseClass, UClass* WidgetClass)
     EWI_REQUIRE(Cast<UTextBlock>(ChinesePage->WidgetTree->FindWidget(TEXT("SaveStatus")))->GetText().IsEmpty());
     // Discovery-facing metadata stays stable; only the actual page contents are localized.
     EWI_REQUIRE(TextOutput(ChinesePage, TEXT("GetPageInfo"), TEXT("PageName")) == TEXT("Indicator settings"));
-    EWI_REQUIRE(TextOutput(Controller, TEXT("GetModInfo"), TEXT("ModName")) == TEXT("Enemy Wave Indicator"));
+    EWI_REQUIRE(TextOutput(Adapter, TEXT("GetModInfo"), TEXT("ModName")) == TEXT("Enemy Wave Indicator"));
     EWI_REQUIRE(Cast<UEditableTextBox>(ChinesePage->WidgetTree->FindWidget(TEXT("InputLabel")))->GetText().ToString() == TEXT("NORMAL WAVE"));
     EWI_REQUIRE(Cast<UEditableTextBox>(ChinesePage->WidgetTree->FindWidget(TEXT("InputLabelType2")))->GetText().ToString() == TEXT("Egg hunt ambush"));
     EWI_REQUIRE(FindFProperty<FStrProperty>(Settings->GetClass(), TEXT("Label"))->GetPropertyValue_InContainer(Settings) == TEXT("NORMAL WAVE"));
@@ -734,15 +771,15 @@ bool ValidateAutomatic(UClass* PulseClass, UClass* WidgetClass)
     Huds[0]->ProcessEvent(WidgetClass->FindFunctionByName(TEXT("UpdateWarning")), nullptr);
     EWI_REQUIRE(MarkerText->GetRenderOpacity() == 1.f && MarkerText->ColorAndOpacity.GetSpecifiedColor()==FLinearColor::Yellow);
     EWI_REQUIRE(WarningIcon->ColorAndOpacity.Equals(FLinearColor(1.f, 0.1f, 0.02f)));
-    auto* PagesFunction = Class->FindFunctionByName(TEXT("GetModPages")); EWI_REQUIRE(PagesFunction);
-    FStructOnScope PageParams(PagesFunction); Controller->ProcessEvent(PagesFunction, PageParams.GetStructMemory());
+    auto* PagesFunction = AdapterClass->FindFunctionByName(TEXT("GetModPages")); EWI_REQUIRE(PagesFunction);
+    FStructOnScope PageParams(PagesFunction); Adapter->ProcessEvent(PagesFunction, PageParams.GetStructMemory());
     auto* PagesProperty = FindFProperty<FArrayProperty>(PagesFunction, TEXT("HubPages")); EWI_REQUIRE(PagesProperty);
     FScriptArrayHelper Pages(PagesProperty, PagesProperty->ContainerPtrToValuePtr<void>(PageParams.GetStructMemory()));
     EWI_REQUIRE(Pages.Num() == 1 && CastField<FInterfaceProperty>(PagesProperty->Inner));
     auto* HubPage = Cast<UUserWidget>(reinterpret_cast<FScriptInterface*>(Pages.GetRawPtr(0))->GetObject());
     EWI_REQUIRE(HubPage && HubPage->GetClass() == PageClass);
     EWI_REQUIRE(FindFProperty<FObjectPropertyBase>(PageClass, TEXT("Settings"))->GetObjectPropertyValue_InContainer(HubPage) == Settings);
-    Controller->ProcessEvent(PagesFunction, PageParams.GetStructMemory());
+    Adapter->ProcessEvent(PagesFunction, PageParams.GetStructMemory());
     EWI_REQUIRE(reinterpret_cast<FScriptInterface*>(Pages.GetRawPtr(0))->GetObject() == HubPage);
     // Exercise every replicated source ID through actual saved Blueprint display branches.
     for (uint32 I=1; I<ewi::WaveTypeCount; ++I) {
@@ -835,6 +872,55 @@ struct FTestAutomaticCurves
     }
 };
 
+// Run only in a fresh, isolated project with no Mod Hub interfaces or settings widgets.
+bool ValidateWithoutHub(UClass* ControllerClass, UClass* WidgetClass)
+{
+    EWI_REQUIRE(!FPackageName::DoesPackageExist(TEXT("/Game/_ModHub/IHubMod")));
+    EWI_REQUIRE(!FPackageName::DoesPackageExist(TEXT("/Game/EnemyWaveIndicator/BP_EwiHub")));
+    FClearWarningIconPath ClearHudIcon(WidgetClass);
+    FTestAutomaticCurves Curves(ControllerClass);
+    EWI_REQUIRE(ValidateListenHostControllerSelection(ControllerClass));
+    EWI_REQUIRE(ValidateCapture());
+    EWI_REQUIRE(ValidatePlacement(WidgetClass));
+    const FString Slot = TEXT("EnemyWaveIndicator_v1");
+    EWI_REQUIRE(!UGameplayStatics::DoesSaveGameExist(Slot, 0));
+    auto* Config = FindFProperty<FObjectPropertyBase>(ControllerClass, TEXT("Settings"));
+    EWI_REQUIRE(Config);
+    for (int32 Pass = 0; Pass < 2; ++Pass)
+    {
+        FTestWorld Test;
+        AEwiValidationPlayerController* Host = nullptr;
+        AEwiValidationPlayerController* Remote = nullptr;
+        TSharedPtr<SOverlay> Overlay;
+        EWI_REQUIRE(ConfigureWorld(Test, Host, Remote, Overlay, false));
+        auto* Controller = Test.World->SpawnActor<AActor>(ControllerClass);
+        EWI_REQUIRE(Controller);
+        Controller->ProcessEvent(ControllerClass->FindFunctionByName(TEXT("RegisterClientHub")), nullptr);
+        auto* Settings = Cast<USaveGame>(Config->GetObjectPropertyValue_InContainer(Controller));
+        EWI_REQUIRE(Settings);
+        auto* Duration = FindFProperty<FFloatProperty>(Settings->GetClass(), TEXT("Duration"));
+        EWI_REQUIRE(Duration);
+        if (Pass == 0)
+        {
+            EWI_REQUIRE(Duration->GetPropertyValue_InContainer(Settings) == 8.f);
+            Duration->SetPropertyValue_InContainer(Settings, 17.f);
+            EWI_REQUIRE(UGameplayStatics::SaveGameToSlot(Settings, Slot, 0));
+        }
+        else
+        {
+            EWI_REQUIRE(Duration->GetPropertyValue_InContainer(Settings) == 17.f);
+            // Drive the normal pool-ready gate before reading the applied setting.
+            auto* DurationSec = FindFProperty<FFloatProperty>(ControllerClass, TEXT("DurationSec"));
+            EWI_REQUIRE(DurationSec && TickUntil(Test.World, [&] {
+                return DurationSec->GetPropertyValue_InContainer(Controller) == 17.f;
+            }));
+        }
+    }
+    EWI_REQUIRE(UGameplayStatics::DeleteGameInSlot(Slot, 0));
+    UE_LOG(LogTemp, Display, TEXT("EWI_NO_HUB_PASS"));
+    return true;
+}
+
 bool ValidateEwiPresentation()
 {
     auto* PulseClass = LoadClass<AStaticMeshActor>(nullptr, TEXT("/Game/EnemyWaveIndicator/BP_EwiPulse.BP_EwiPulse_C"));
@@ -844,6 +930,7 @@ bool ValidateEwiPresentation()
     EWI_REQUIRE(PulseClass && WidgetClass && ResourceClass && VisualClass);
     auto* AutomaticClass = LoadClass<AActor>(nullptr, TEXT("/Game/EnemyWaveIndicator/BP_EwiAuto.BP_EwiAuto_C"));
     EWI_REQUIRE(AutomaticClass);
+    if (FParse::Param(FCommandLine::Get(), TEXT("EwiWithoutHub"))) return ValidateWithoutHub(AutomaticClass, WidgetClass);
     auto* PageClass = LoadClass<UUserWidget>(nullptr, TEXT("/Game/EnemyWaveIndicator/WBP_EwiSettings.WBP_EwiSettings_C"));
     EWI_REQUIRE(PageClass);
     const TCHAR* WarningIconPath = TEXT("/Game/UI/Art/MainOnScreenHUD/Drilldozer/Icon_Warning_Drilldozer_V1.Icon_Warning_Drilldozer_V1");

@@ -13,6 +13,7 @@ ewi::ThreadSample sample{42, true, true};
 unsigned calls = 0;
 unsigned actions = 0;
 uint32_t actionStatus = 3;
+// Simulate a verified bootstrap callback without introducing Unreal into this harness.
 void action(ewi::ThreadSample& value) {
     ++actions; value.bootstrapStatus = actionStatus; value.visualActors = 1;
     value.bootstrapReadinessChecks = 4; value.bootstrapPreparationFailures = 0;
@@ -113,6 +114,17 @@ int main() {
         now = 63999; p.pump(); REQUIRE(calls == 60);
         now = 64000; p.pump(); REQUIRE(calls == 61);
         p.pump(); REQUIRE(p.stats.completed == 61);
+    }
+    {
+        // Passive client waiting keeps the permanent slow cadence and preserves the sampled role.
+        ewi::DispatchProbe p; reset(p); synchronous = true; actionStatus = 9;
+        sample.worldRole = 2;
+        p.configure({enqueue, readThread, clockNow, action});
+        for (unsigned i = 0; i < 60; ++i) { now = i * 1000ULL; p.pump(); }
+        now = 63999; p.pump(); REQUIRE(calls == 60 && p.stats.worldRole == 2);
+        now = 64000; p.pump(); REQUIRE(calls == 61 && p.stats.bootstrapStatus == 9);
+        for (unsigned i = 1; i < 1000; ++i) { now = 64000 + i * 5000ULL; p.pump(); }
+        p.pump(); REQUIRE(calls == 1060 && !p.stats.disabled && p.stats.worldRole == 2);
     }
     {
         // Lifecycle recovery must continue beyond the former 600-request diagnostic cap.

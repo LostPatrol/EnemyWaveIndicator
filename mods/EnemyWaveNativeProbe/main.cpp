@@ -10,6 +10,7 @@
 #include "EngineThreadIdentity.h"
 #include "PresentationBootstrap.h"
 #include "ModHubRegistration.h"
+#include "NativeWorldRole.h"
 #include "ActiveWorld.h"
 #include "AutomaticPresentation.h"
 #include "GameCapture.h"
@@ -39,6 +40,8 @@ FindFirst findFirst = nullptr;
 SafeProcessEvent safeProcessEvent = nullptr;
 GetParmsSize getParmsSize = nullptr;
 HasActorOfClass hasActorOfClass = nullptr;
+decltype(ewi::PresentationApi::loadClass) loadAssetClass = nullptr;
+decltype(ewi::PresentationApi::spawn) spawnActor = nullptr;
 bool apiChecked = false;
 
 // Use named exports only, with the audited image's RVA as an additional compatibility guard.
@@ -81,6 +84,16 @@ ewi::WorldKind worldKind(void* world) noexcept {
 bool refreshModHubUnchecked(void* world) {
     void* hub = findFirst(L"Mod_ModHub_C");
     if (!validObject(hub) || objectWorld(hub) != world) return false;
+    // Spawn one non-replicating adapter per local World, only with the Hub interfaces installed.
+    constexpr wchar_t path[] = L"/Game/EnemyWaveIndicator/BP_EwiHub.BP_EwiHub_C";
+    const ewi::WideView name{path, std::size(path) - 1};
+    void* cls = staticFind(&name);
+    if (!validObject(cls)) cls = loadAssetClass(&name);
+    if (!validObject(cls)) return false;
+    if (!hasActorOfClass(world, cls)) {
+        const ewi::Position3 zero{};
+        if (!validObject(spawnActor(world, cls, &zero))) return false;
+    }
     return ewi::rescanAndRefreshModHub({staticFind, validObject, getParmsSize, safeProcessEvent}, hub);
 }
 bool guardedRefreshModHub(void* world) {
@@ -118,6 +131,27 @@ bool controllerReady(void* world) noexcept {
     try { return guardedControllerReady(world); } catch (...) { return false; }
 }
 
+// Wait for gameplay in this World, including the Space Rig, without looking up any mod.
+bool guardedGameplayReady(void* world) {
+    __try { return ewi::hasPlayerController({staticFind, validObject, getParmsSize, safeProcessEvent}, world); }
+    __except (GetExceptionCode() == 0xE06D7363 ? EXCEPTION_CONTINUE_SEARCH : EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool gameplayReady(void* world) noexcept {
+    try { return guardedGameplayReady(world); } catch (...) { return false; }
+}
+
+// Query the stock Blueprint library against this World; local actor authority is insufficient on clients.
+ewi::WorldRole guardedWorldRole(void* world) {
+    __try { return ewi::readWorldRole({staticFind, validObject, getParmsSize, safeProcessEvent}, world); }
+    __except (GetExceptionCode() == 0xE06D7363 ? EXCEPTION_CONTINUE_SEARCH : EXCEPTION_EXECUTE_HANDLER) {
+        return ewi::WorldRole::Unknown;
+    }
+}
+// Bridge faults leave this callback pending and never grant authority to spawn on a client.
+ewi::WorldRole worldRole(void* world) noexcept {
+    try { return guardedWorldRole(world); } catch (...) { return ewi::WorldRole::Unknown; }
+}
+
 // Only DispatchProbe's per-callback engine identity gate can invoke this action.
 void showPresentation(ewi::ThreadSample& sample) noexcept {
     static bool automaticAttempted = false;
@@ -139,6 +173,7 @@ void showPresentation(ewi::ThreadSample& sample) noexcept {
     sample.worldChanges = activeWorld.changes; sample.worldFaults = activeWorld.faults;
     sample.activeWorld = activeWorld.lastWorld;
     sample.worldKind = static_cast<uint32_t>(presentation.kind);
+    sample.worldRole = static_cast<uint32_t>(presentation.role);
     sample.excludedWorlds = presentation.excluded;
     const auto captured = ewi::capture::stats(); const auto automatic = ewi::automatic::stats();
     sample.nativeWaves = captured.waves; sample.tagged = captured.tagged; sample.spawnSuccesses = captured.successes;
@@ -207,11 +242,12 @@ void configureDispatch() noexcept {
     auto parms = resolve<GetParmsSize>(runtime, "?GetParmsSize@UFunction@Unreal@RC@@QEAAAEAGXZ", 0x1f7ee0);
     auto hasActor = resolve<HasActorOfClass>(runtime, "ue4ssl_host_has_actor_of_class_v1", 0x769a80);
     if (find && load && valid && spawn && findViewport && objectWorld && objectName && process && parms && hasActor) {
+        loadAssetClass = load; spawnActor = spawn;
         staticFind = find; validObject = valid; findFirst = findViewport;
         safeProcessEvent = process; getParmsSize = parms; hasActorOfClass = hasActor;
         activeWorld.configure({findViewport, valid, &readViewportWorld});
         presentation.configure({find, load, valid, spawn, &currentWorld, &worldKind,
-            &modHubReady, &controllerReady, &ewi::automatic::prepareClass, &refreshModHub});
+            &gameplayReady, &controllerReady, &ewi::automatic::prepareClass, &refreshModHub, &worldRole, &modHubReady});
     }
     dispatchProbe.configure({dispatch, &sampleThread, &sampleClock, &showPresentation});
 }
@@ -223,7 +259,7 @@ struct State {
     LONGLONG previousQpc = 0, minGap = 0, maxGap = 0, gapTotal = 0, frequency = 0;
     DWORD previousThread = 0;
 #endif
-    std::array<uint64_t, 11> reportedStatus{}; // Only startup, binding and fault changes produce normal-build records.
+    std::array<uint64_t, 12> reportedStatus{}; // Only startup, World role, binding and fault changes produce normal-build records.
     bool active = false;
 } state;
 
@@ -260,7 +296,7 @@ void record(const char* event) noexcept {
         "\"hub_refresh_attempts\":%u,\"hub_refreshes\":%u,\"hub_refresh_failures\":%u,"
         "\"world_source\":\"game_viewport\",\"viewport_finds\":%u,\"world_reads\":%u,"
         "\"world_changes\":%u,\"world_faults\":%u,\"last_valid_world\":%llu,"
-        "\"world_kind\":%u,\"excluded_worlds\":%u,"
+        "\"world_kind\":%u,\"world_role\":%u,\"excluded_worlds\":%u,"
         "\"native_waves\":%llu,\"tagged_spawns\":%llu,\"spawn_successes\":%llu,\"normal_events_delivered\":%llu,"
         "\"auto_frames\":%llu,\"delivery_max_ms\":%llu,\"delivery_max_us\":%llu,\"regions_dropped\":%llu,"
         "\"source_rejected\":%llu,\"enqueue_without_append\":%llu,\"failed_spawns\":%llu,\"late_events\":%llu,\"auto_bindings\":%u,"
@@ -294,7 +330,7 @@ void record(const char* event) noexcept {
         probe.bootstrapReadinessChecks, probe.bootstrapPreparationFailures,
         probe.hubRefreshAttempts, probe.hubRefreshes, probe.hubRefreshFailures,
         probe.viewportFinds, probe.worldReads, probe.worldChanges, probe.worldFaults, probe.activeWorld,
-        probe.worldKind, probe.excludedWorlds, probe.nativeWaves, probe.tagged, probe.spawnSuccesses, probe.delivered,
+        probe.worldKind, probe.worldRole, probe.excludedWorlds, probe.nativeWaves, probe.tagged, probe.spawnSuccesses, probe.delivered,
         probe.autoFrames, probe.deliveryMaxMs, probe.deliveryMaxUs, probe.regionsDropped,
         probe.sourceRejected, probe.skipped, probe.failedSpawns, probe.lateEvents, probe.autoBindings,
         probe.normalEntries, probe.normalSiteMatches, probe.noMissionWorld, probe.contextRejected,
@@ -317,14 +353,14 @@ void record(const char* event) noexcept {
         "{\"probe\":\"1.2.0\",\"event\":\"%s\",\"utc\":\"%04u-%02u-%02uT%02u:%02u:%02u.%03uZ\","
         "\"pid\":%lu,\"elapsed_ms\":%llu,\"dispatch_enabled\":%s,\"dispatch_disabled\":%s,"
         "\"engine_identity_available\":%s,\"binding_attempted\":%s,\"binding_matched\":%s,"
-        "\"binding_error\":\"%s\",\"binding_site\":\"%s\",\"bootstrap_status\":%u,"
+        "\"binding_error\":\"%s\",\"binding_site\":\"%s\",\"bootstrap_status\":%u,\"world_role\":%u,"
         "\"world_faults\":%u,\"capture_fault\":%u,\"auto_fault\":%u,\"hook_status\":%u}\n",
         event, utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond, utc.wMilliseconds,
         GetCurrentProcessId(), GetTickCount64() - state.started,
         dispatchProbe.enabled() ? "true" : "false", probe.disabled ? "true" : "false",
         engineIdentity.available() ? "true" : "false", binding.attempted ? "true" : "false",
         binding.resolution.ok ? "true" : "false", binding.resolution.error ? binding.resolution.error : "",
-        binding.resolution.failedName ? binding.resolution.failedName : "", probe.bootstrapStatus,
+        binding.resolution.failedName ? binding.resolution.failedName : "", probe.bootstrapStatus, probe.worldRole,
         probe.worldFaults, probe.captureFault, probe.autoFault, probe.hookStatus);
 #endif
     LARGE_INTEGER bytes{};
@@ -365,9 +401,9 @@ void reportStatus() noexcept {
 #else
     const auto& probe = dispatchProbe.stats;
     const auto& binding = ewi::bindings::state();
-    const std::array<uint64_t, 11> status{dispatchProbe.enabled(), probe.disabled,
+    const std::array<uint64_t, 12> status{dispatchProbe.enabled(), probe.disabled,
         engineIdentity.available(), binding.attempted, binding.resolution.ok, probe.bootstrapStatus,
-        probe.worldFaults, probe.captureFault, probe.autoFault, probe.hookStatus, probe.activeWorld};
+        probe.worldFaults, probe.captureFault, probe.autoFault, probe.hookStatus, probe.activeWorld, probe.worldRole};
     if (status != state.reportedStatus) {
         state.reportedStatus = status;
         record("status");
