@@ -13,6 +13,9 @@ if (!$vsPath) { throw 'Install Desktop development with C++, including MSVC x64 
 & (Join-Path $vsPath 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Host
 $output = Join-Path $projectRoot ('..\agent\codex\EnemyWaveIndicator\native-probe-build-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory -Path $output | Out-Null
+# Reuse one location for the offline executables under the project build lock.
+$testBin = [IO.Path]::GetFullPath((Join-Path $projectRoot '..\agent\codex\EnemyWaveIndicator\native-tests'))
+New-Item -ItemType Directory -Force -Path $testBin | Out-Null
 Push-Location $output
 try {
     $vendor = Join-Path $projectRoot 'third_party\MinHook'
@@ -25,37 +28,37 @@ try {
     $nativeDefines = @("/DEWI_DIAGNOSTICS=$([int]$diagnosticsEnabled)", "/DEWI_NORMAL_PREDICTION=$([int][bool]$PredictionTest)")
     & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines /LD /Zi @nativeSources @hookObjects /link /OUT:main.dll /DEBUG /INCREMENTAL:NO 2>&1 | Tee-Object build-dll.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Native probe compilation failed.' }
-    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-game-bindings.cpp') /Fe:bindings-test.exe 2>&1 | Tee-Object build-bindings-test.txt | Out-Host
+    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-game-bindings.cpp') "/Fe:$testBin\bindings-test.exe" 2>&1 | Tee-Object build-bindings-test.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Binding resolver test compilation failed.' }
-    & .\bindings-test.exe | Tee-Object bindings-test.txt | Out-Host
+    & "$testBin\bindings-test.exe" | Tee-Object bindings-test.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Structural binding discovery/rejection tests failed.' }
-    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-probe-host.cpp') /Fe:probe-host.exe 2>&1 | Tee-Object build-host.txt | Out-Host
+    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-probe-host.cpp') "/Fe:$testBin\probe-host.exe" 2>&1 | Tee-Object build-host.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Standalone test host compilation failed.' }
-    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-dispatch-probe.cpp') /Fe:dispatch-test.exe 2>&1 | Tee-Object build-dispatch-test.txt | Out-Host
+    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-dispatch-probe.cpp') "/Fe:$testBin\dispatch-test.exe" 2>&1 | Tee-Object build-dispatch-test.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Dispatch test compilation failed.' }
-    & .\dispatch-test.exe | Tee-Object dispatch-test.txt | Out-Host
+    & "$testBin\dispatch-test.exe" | Tee-Object dispatch-test.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Dispatch state/lifetime tests failed.' }
-    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-presentation-bootstrap.cpp') /Fe:presentation-test.exe 2>&1 | Tee-Object build-presentation-test.txt | Out-Host
+    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-presentation-bootstrap.cpp') "/Fe:$testBin\presentation-test.exe" 2>&1 | Tee-Object build-presentation-test.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Presentation test compilation failed.' }
-    & .\presentation-test.exe | Tee-Object presentation-test.txt | Out-Host
+    & "$testBin\presentation-test.exe" | Tee-Object presentation-test.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Presentation bootstrap tests failed.' }
-    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-world-role.cpp') /Fe:world-role-test.exe 2>&1 | Tee-Object build-world-role-test.txt | Out-Host
+    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-world-role.cpp') "/Fe:$testBin\world-role-test.exe" 2>&1 | Tee-Object build-world-role-test.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'World role bridge test compilation failed.' }
-    & .\world-role-test.exe | Tee-Object world-role-test.txt | Out-Host
+    & "$testBin\world-role-test.exe" | Tee-Object world-role-test.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'World role reflection contract tests failed.' }
     if ($PredictionTest) {
-        & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-normal-prediction.cpp') /Fe:prediction-test.exe 2>&1 | Tee-Object build-prediction-test.txt | Out-Host
+        & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-normal-prediction.cpp') "/Fe:$testBin\prediction-test.exe" 2>&1 | Tee-Object build-prediction-test.txt | Out-Host
         if ($LASTEXITCODE -ne 0) { throw 'Normal-wave prediction tests failed to compile.' }
-        & .\prediction-test.exe | Tee-Object prediction-test.txt | Out-Host
+        & "$testBin\prediction-test.exe" | Tee-Object prediction-test.txt | Out-Host
         if ($LASTEXITCODE -ne 0) { throw 'Normal-wave prediction geometry/gate tests failed.' }
     }
-    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-game-capture.cpp') GameCapture.obj @hookObjects /Fe:capture-test.exe /link /OPT:NOICF 2>&1 | Tee-Object build-capture-test.txt | Out-Host
+    & cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 @nativeDefines (Join-Path $projectRoot 'tests\native-game-capture.cpp') GameCapture.obj @hookObjects "/Fe:$testBin\capture-test.exe" /link /OPT:NOICF 2>&1 | Tee-Object build-capture-test.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Native capture ABI harness failed to compile.' }
-    & .\capture-test.exe | Tee-Object capture-test.txt | Out-Host
+    & "$testBin\capture-test.exe" | Tee-Object capture-test.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Actual trampoline/ABI and capture integration tests failed.' }
     & dumpbin.exe /headers /exports /imports main.dll | Set-Content pe-inspection.txt -Encoding utf8
     if ($LASTEXITCODE -ne 0) { throw 'PE inspection failed.' }
-    & .\probe-host.exe (Join-Path $output 'main.dll') | Tee-Object standalone-test.txt | Out-Host
+    & "$testBin\probe-host.exe" (Join-Path $output 'main.dll') | Tee-Object standalone-test.txt | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Standalone lifecycle test failed.' }
     # The last writable session replaces the bounded support log; the host also verifies a denied log open.
     $logs = @(Get-ChildItem -Filter 'probe-*.jsonl')
@@ -72,7 +75,7 @@ try {
         EngineHeaderSHA256 = (Get-FileHash (Join-Path $projectRoot 'mods\EnemyWaveNativeProbe\EngineThreadIdentity.h')).Hash
         PresentationHeaderSHA256 = (Get-FileHash (Join-Path $projectRoot 'mods\EnemyWaveNativeProbe\PresentationBootstrap.h')).Hash
         WorldHeaderSHA256 = (Get-FileHash (Join-Path $projectRoot 'mods\EnemyWaveNativeProbe\ActiveWorld.h')).Hash
-        ProbeVersion = if ($PredictionTest) { '0.9.4-prediction-test.6' } else { '1.2.1' }
+        ProbeVersion = if ($PredictionTest) { '0.9.4-prediction-test.6' } else { '1.2.2' }
         DiagnosticsEnabled = $diagnosticsEnabled
         DispatchOfflinePassed = $true; PresentationOfflinePassed = $true; WorldRoleOfflinePassed = $true; CaptureOfflinePassed = $true; BindingOfflinePassed = $true
         SourceFiles = @(@(Get-ChildItem (Join-Path $projectRoot 'mods\EnemyWaveNativeProbe') -File | Where-Object Extension -in '.cpp','.h','.json') + @(Get-Item (Join-Path $projectRoot 'engine\Authoring\EwiAuthoring\Source\EwiAuthoring\Public\EwiWaveTypes.h')) + @(Get-ChildItem $vendor -File -Recurse) | Get-FileHash)

@@ -13,17 +13,17 @@
 Enemy Wave Indicator 会用发光球体、可自定义文字和距离信息，标出检测到的敌人生成区域。目前支持自然潮，以及 46 种游戏自带的脚本潮。
 
 > [!NOTE]
-> 本项目目前是 Windows 公开测试版。1.2.0 针对 Steam 第 7 赛季构建 27111607。
+> **1.2.2** 适用于 Steam Windows 版，目前处于公开测试阶段。即使房主没装本 Mod，客机也能在 Mod Hub 里打开设置页并保存。
 
 ## 功能
 
 - 支持自然潮和 46 种脚本虫潮，每种类型都有独立的开关和提示文字；包括三提石矿藏、矿化爆发和氪石感染的直接事件刷怪。
-- Mod Hub `Enemy Wave Indicator`；自带中英文两种语言
+- [Mod Hub](https://mod.io/g/drg/m/mod-hub) 设置页支持简体中文和英文。
 - 可设置球体颜色、透明度、大小和显示时长。
 - 可设置两种交替文字颜色及闪烁速度。
 - 标记大小会根据成功生成敌人的数量和基础难度权重变化。
 - 最多同时显示 8 个生成区域。
-- 所有玩家安装匹配版本内容时，可由房主向客机同步标记。
+- 房主会向装有匹配版本 Pak 的客机同步虫潮标记。
 - 只读取游戏数据，不会修改刷潮逻辑。
 
 默认开启全部虫潮播报，只有**深掘钻梯**、**执勤护送：钻进**、**核心岩事件**、**核心侵扰警告**和**幽魂不散**默认关闭。全部类型见[虫潮类型清单](docs/WAVE-TYPES.md)。
@@ -32,14 +32,16 @@ Enemy Wave Indicator 会用发光球体、可自定义文字和距离信息，�
 
 ## 安装方法
 
-从 **1.2.1** 起，Mod Hub 改为可选，建议搭配使用，方便在游戏内调整设置。未安装时沿用已有配置，无存档时使用默认值。DLL 和 Pak 请使用同一构建的文件。
+**查看标记**需要房主安装完整 Mod（DLL 和 Pak）。客机需安装匹配版本的 Pak，没有安装的队友看不到标记。
+
+**调整设置**需要启用 Mod Hub。在空间站打开 **Enemy Wave Indicator**，修改后点击**应用并保存**。设置保存在本地，更新后仍会保留。未安装 Mod Hub 时沿用已有配置，无存档时使用默认值。
 
 
 ### 1.使用 MintCat（推荐）
 
 1. 安装 [MintCat](https://github.com/iris-cat-dev/mintcat)，并关闭游戏。
 2. 在 MintCat 点击“添加mod”-“modio订阅”-“确定”
-3. 在 MintCat 界面确认已启用 Enemy Wave Indicator。
+3. 在 MintCat 启用 Enemy Wave Indicator 并应用更改。
 4. 首次请从 MintCat 启动游戏，后续可直接从 Steam 启动。
 
 > [!TIP]
@@ -66,11 +68,11 @@ Enemy Wave Indicator 会用发光球体、可自定义文字和距离信息，�
 |---|---|
 | ![虫蛋收集伏击标记](docs/media/egg_ambush.png) | ![矿骡修复防守标记](docs/media/salvage_defense_1.png) |
 | 古脂矿体 | Mod Hub 设置 |
-| ![古脂矿体标记](docs/media/excavation_1.png) | ![敌潮指示器 Mod Hub 设置](docs/media/modhub-new-1.png) |
+| ![古脂矿体标记](docs/media/excavation_1.png) | <img src="docs/media/modhub-new-1.png" width="1850" height="1080" alt="敌潮指示器 Mod Hub 设置"> |
 
 ## 常见问题
 
-- **Mod Hub 中没有出现本 Mod：**确认 Mod Hub 已启用，并确认空间站已经完成加载。
+- **Mod Hub 中没有出现本 Mod：**确认 Mod Hub 已启用，且加载器已应用 1.2.2 更新。重启游戏，等空间站加载完成后再打开 Mod Hub。房主没装本 Mod 也能配置。
 - **五种默认关闭的来源没有显示：**请在 Mod Hub 中开启对应类型，再点击**应用并保存**。
 - **完全没有标记：**确认 `main.dll` 和 `EnemyWaveIndicator_P.pak` 来自同一版本。房主需要安装 DLL，客机需要匹配的 Pak 内容才能显示自定义标记。
 - **MintCat 提示重复或松散 Pak：**先确认 MintCat 已管理本 Mod，再删除手动安装的 `EnemyWaveIndicator_P.pak`，然后重新应用更改。

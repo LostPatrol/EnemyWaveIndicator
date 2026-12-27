@@ -13,17 +13,17 @@
 Enemy Wave Indicator marks detected enemy spawn areas with glowing spheres, customizable labels, and distance readouts. It currently supports normal waves and 46 stock scripted waves.
 
 > [!NOTE]
-> This is a Windows public beta. Version 1.2.0 targets Steam Season 07 build 27111607.
+> Version **1.2.2** is a public beta for Steam on Windows. You can now open and save your settings in Mod Hub even when the host does not have Enemy Wave Indicator.
 
 ## Features
 
 - Normal waves plus 46 scripted wave types, each with its own enable switch and label, including direct Tritilyte Deposit, Ebonite Mutation, and Kursite Infection spawns.
-- Mod Hub `Enemy Wave Indicator`; includes English and Simplified Chinese.
+- English and Simplified Chinese settings in [Mod Hub](https://mod.io/g/drg/m/mod-hub).
 - Configurable sphere color, opacity, size, and display duration.
 - Two alternating text colors with configurable flashing speed.
 - Marker size scales with the number and base difficulty weight of spawned enemies.
 - Up to eight spawn areas displayed at once.
-- Host-to-client marker synchronization when every player has matching mod content.
+- The host shares wave markers with players who have the matching Pak.
 - Read-only: it only reads game data and does not change wave-spawning logic.
 
 Every broadcast is enabled by default except **Drillevator**, **Escort: drilling**, **Core Stone event**, **Core Corruption warning**, and **Haunted Cave**. See the [complete wave-type list](docs/WAVE-TYPES.md).
@@ -32,14 +32,16 @@ Every broadcast is enabled by default except **Drillevator**, **Escort: drilling
 
 ## Installation
 
-From **1.2.1**, Mod Hub is optional. Install it to change settings in game. Without it, the mod uses your saved settings or the defaults. Keep the DLL and Pak from the same build.
+**For markers**, the host needs the full mod (DLL and Pak). Clients need the matching Pak to see markers. Players without it won't see them.
+
+**For settings**, enable Mod Hub, open **Enemy Wave Indicator** in the Space Rig and select **Apply and save** after editing. Your preferences are stored locally and carry over when you update. Without Mod Hub, the mod uses your saved settings or the defaults.
 
 
 ### 1. MintCat (recommended)
 
 1. Install [MintCat](https://github.com/iris-cat-dev/mintcat) and close the game.
 2. In MintCat, choose **Add mod** → **mod.io subscribe** → **OK**.
-3. In the MintCat UI, confirm that Enemy Wave Indicator is enabled.
+3. Enable Enemy Wave Indicator in MintCat and apply changes.
 4. The first time, start the game from MintCat. Later launches can start from Steam.
 
 > [!TIP]
@@ -66,11 +68,11 @@ From **1.2.1**, Mod Hub is optional. Install it to change settings in game. With
 |---|---|
 | ![Egg Hunt ambush marker](docs/media/egg_ambush.png) | ![Salvage defense marker](docs/media/salvage_defense_1.png) |
 | Excavation | Mod Hub settings |
-| ![Excavation marker](docs/media/excavation_1.png) | ![Enemy Wave Indicator Mod Hub settings](docs/media/modhub-new-1.png) |
+| ![Excavation marker](docs/media/excavation_1.png) | <img src="docs/media/modhub-new-1.png" width="1850" height="1080" alt="Enemy Wave Indicator Mod Hub settings"> |
 
 ## Troubleshooting
 
-- **The mod is missing from Mod Hub:** confirm that Mod Hub is enabled and that the Space Rig has finished loading.
+- **The mod is missing from Mod Hub:** enable Mod Hub and check that your loader applied the 1.2.2 update. Restart the game and open Mod Hub after the Space Rig loads. The settings page works even when the host does not have this mod.
 - **One of the five default-disabled sources does not appear:** enable its matching type in Mod Hub and select **Apply and save**.
 - **Nothing appears:** verify that `main.dll` and `EnemyWaveIndicator_P.pak` are from the same version. The host needs the DLL; clients need matching Pak content to render the custom markers.
 - **MintCat reports a duplicate or loose Pak:** remove the manually installed `EnemyWaveIndicator_P.pak` after confirming MintCat manages the mod, then apply changes again.
