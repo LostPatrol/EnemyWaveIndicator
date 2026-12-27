@@ -17,10 +17,10 @@ Copy-Item (Join-Path $root 'third_party\MinHook\LICENSE.txt') (Join-Path $testRo
 $cookDir=Join-Path $testRoot 'cook';$assetsDir=Join-Path $testRoot 'assets';$nativeDir=Join-Path $testRoot 'native'
 $source=Join-Path $testRoot 'source\fixture.cpp';$asset=Join-Path $assetsDir 'fixture.uasset';$config=Join-Path $testRoot 'config.ini';$dll=Join-Path $nativeDir 'main.dll'
 Set-Content $source '// Synthetic build fixture';Set-Content $asset 'fixture asset';Set-Content $config '; Fixture packaging config';Set-Content $dll 'fixture native binary'
-$names=@('BP_EwiAuto','BP_EwiHub','BP_EwiResources','BP_EwiPulse','WBP_EwiMarker','SG_EwiSettings','WBP_EwiSettings','M_EwiRedPulse','InitCave','InitSpacerig')
+$names=@('BP_EwiAuto','BP_EwiLocal','BP_EwiHub','BP_EwiResources','BP_EwiPulse','WBP_EwiMarker','SG_EwiSettings','WBP_EwiSettings','M_EwiRedPulse','InitCave','InitSpacerig')
 $files=@($names | ForEach-Object {foreach($extension in @('uasset','uexp')) {$p=Join-Path $cookDir "$_.${extension}";Set-Content $p 'fixture cooked bytes';Get-FileHash $p}})
 $pak=Join-Path $cookDir 'EnemyWavePresentation-assets-only.pak';Set-Content $pak 'fixture Pak payload'
-$audit=Join-Path $cookDir 'dependency-audit.json';@{passed=$true;contentOnly=$false;nativeAbi=65536;assets=10} | ConvertTo-Json | Set-Content $audit
+$audit=Join-Path $cookDir 'dependency-audit.json';@{passed=$true;contentOnly=$false;nativeAbi=65536;assets=11} | ConvertTo-Json | Set-Content $audit
 $native=@{ProbeVersion='1.2.1';OfflinePassed=$true;CaptureOfflinePassed=$true;DispatchOfflinePassed=$true;PresentationOfflinePassed=$true;WorldRoleOfflinePassed=$true;BindingOfflinePassed=$true;SourceFiles=@(Get-FileHash $source);SHA256=(Get-FileHash $dll).Hash}
 # Behavioral results determine readiness; the number of placement samples is informational.
 $assets=@{Success=$true;WithoutHub=$true;SourceFiles=@(Get-FileHash $source);Assets=@(Get-FileHash $asset);Validation=@{success=$true;native_contract_test=$true;replication_metadata_test=$true;content_only=$false;automatic_pool_test=$true;settings_test=$true;async_resource_tests=$true;red_material_test=$true;edge_cases=24}}

@@ -678,6 +678,7 @@ public:
             Ewi::BuildResources();
             Ewi::BuildVisualTest();
             Ewi::BuildSettings();
+            Ewi::BuildLocalSettings();
             Ewi::BuildAutomatic();
             Ewi::BuildHubAdapter();
             Ewi::BuildNativeInitializers();

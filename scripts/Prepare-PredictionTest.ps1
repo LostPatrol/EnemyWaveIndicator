@@ -8,7 +8,7 @@ $cook = Get-Content -LiteralPath (Join-Path $PresentationCook 'verification.json
 if (!$native.PredictionTest -or $native.ProbeVersion -ne '0.9.4-prediction-test.6' -or !$native.OfflinePassed -or !$native.PredictionOfflinePassed) {
     throw 'A verified -PredictionTest native build is required.'
 }
-if (!$cook.Success -or !$cook.AssetsOnly -or $cook.ContainsGameAssetCopies -or !$cook.PakHashesVerified -or $cook.Files.Count -ne 20) {
+if (!$cook.Success -or !$cook.AssetsOnly -or $cook.ContainsGameAssetCopies -or !$cook.PakHashesVerified -or $cook.Files.Count -ne 22) {
     throw 'A verified assets-only presentation cook is required.'
 }
 foreach ($file in @($native.SourceFiles) + @($cook.Files) + @($cook.Pak, $cook.DependencyAudit, $cook.PackagingConfig)) {

@@ -28,7 +28,7 @@ if (Get-ChildItem -LiteralPath (Join-Path $output 'FSD\Content') -Filter 'Shader
     throw 'Custom material shaders were externalized; disable bShareMaterialShaderCode and recook.'
 }
 $files = @(Get-ChildItem -LiteralPath $cookedContent -File | Where-Object { $_.BaseName -ne 'BP_EwiVisualTest' })
-$allowed = @('BP_EwiPulse.uasset', 'BP_EwiPulse.uexp', 'WBP_EwiMarker.uasset', 'WBP_EwiMarker.uexp', 'BP_EwiResources.uasset', 'BP_EwiResources.uexp', 'BP_EwiAuto.uasset', 'BP_EwiAuto.uexp', 'BP_EwiHub.uasset', 'BP_EwiHub.uexp', 'M_EwiRedPulse.uasset', 'M_EwiRedPulse.uexp')
+$allowed = @('BP_EwiPulse.uasset', 'BP_EwiPulse.uexp', 'WBP_EwiMarker.uasset', 'WBP_EwiMarker.uexp', 'BP_EwiResources.uasset', 'BP_EwiResources.uexp', 'BP_EwiAuto.uasset', 'BP_EwiAuto.uexp', 'BP_EwiLocal.uasset', 'BP_EwiLocal.uexp', 'BP_EwiHub.uasset', 'BP_EwiHub.uexp', 'M_EwiRedPulse.uasset', 'M_EwiRedPulse.uexp')
 $allowed += @('InitCave.uasset','InitCave.uexp','InitSpacerig.uasset','InitSpacerig.uexp')
 $allowed += @('SG_EwiSettings.uasset','SG_EwiSettings.uexp','WBP_EwiSettings.uasset','WBP_EwiSettings.uexp')
 if ($files.Count -ne $allowed.Count) { throw 'Unexpected cooked presentation file count.' }
@@ -39,7 +39,7 @@ $dependencyLog = Join-Path $evidence 'dependency-audit.json'
 & $node (Join-Path $PSScriptRoot 'Test-PakDependencies.cjs') $cookedContent > $dependencyLog
 if ($LASTEXITCODE -ne 0) { throw 'Cooked dependency audit failed.' }
 $dependencyAudit = Get-Content -LiteralPath $dependencyLog -Raw | ConvertFrom-Json
-if (!$dependencyAudit.passed -or $dependencyAudit.assets -ne 10) { throw 'Incomplete dependency audit.' }
+if (!$dependencyAudit.passed -or $dependencyAudit.assets -ne 11) { throw 'Incomplete dependency audit.' }
 $response = Join-Path $evidence 'pak-response.txt'
 $lines = @($files | ForEach-Object { '"' + $_.FullName + '" "../../../FSD/Content/EnemyWaveIndicator/' + $_.Name + '"' })
 $lines | Set-Content -LiteralPath $response -Encoding utf8

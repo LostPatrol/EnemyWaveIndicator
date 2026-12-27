@@ -62,7 +62,7 @@ void BuildNativeInitializers()
         auto* G = Graph(BP);
         auto* Begin = Event(G, AActor::StaticClass(), TEXT("ReceiveBeginPlay"));
         auto* Existing = Call(G, UGameplayStatics::StaticClass(), TEXT("GetActorOfClass")); Pin(Existing, TEXT("ActorClass"))->DefaultObject = Controller;
-        auto* Present = Branch(G, Valid(G, Existing, TEXT("ReturnValue")), TEXT("ReturnValue")); auto* Server = Branch(G, Call(G, UKismetSystemLibrary::StaticClass(), TEXT("IsServer")), TEXT("ReturnValue")); Link(Begin, TEXT("then"), Server, TEXT("execute")); Link(Server, TEXT("then"), Existing, TEXT("execute")); Link(Existing, TEXT("then"), Present, TEXT("execute"));
+        auto* Present = Branch(G, Valid(G, Existing, TEXT("ReturnValue")), TEXT("ReturnValue")); auto* Server = Branch(G, Call(G, UKismetSystemLibrary::StaticClass(), TEXT("IsServer")), TEXT("ReturnValue")); Link(EnsureLocalSettings(G, Begin), TEXT("then_1"), Server, TEXT("execute")); Link(Server, TEXT("then"), Existing, TEXT("execute")); Link(Existing, TEXT("then"), Present, TEXT("execute"));
         auto* Spawn = Node<UK2Node_SpawnActorFromClass>(G); Spawn->AllocateDefaultPins(); Spawn->GetClassPin()->DefaultObject = Controller; Spawn->PinDefaultValueChanged(Spawn->GetClassPin());
         Link(Call(G, UKismetMathLibrary::StaticClass(), TEXT("MakeTransform")), TEXT("ReturnValue"), Spawn, TEXT("SpawnTransform")); Value(Spawn, TEXT("CollisionHandlingOverride"), TEXT("AlwaysSpawn")); Link(Present, TEXT("else"), Spawn, TEXT("execute"));
         auto* Store = Set(G, TEXT("OwnedController")); Link(Spawn, TEXT("ReturnValue"), Store, TEXT("OwnedController")); Link(Spawn, TEXT("then"), Store, TEXT("execute"));
